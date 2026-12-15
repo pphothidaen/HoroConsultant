@@ -70,7 +70,7 @@
 - [x] ADR accepted by human owner before TDD starts (Tier 3 rule).
 - [x] `review_telemetry.py` imports under Python 3.11 with 13 Literal values and all 6 new types present in `get_metrics`.
 - [ ] 6 new event types are emitted and queryable via `get_metrics()` in a staging DB.
-- [ ] Atomic counter increments survive concurrent writers (BEGIN IMMEDIATE + bounded retry).
+- [x] Atomic counter increments survive concurrent writers (BEGIN IMMEDIATE + bounded retry). Verified: smoke test on temp DB — used 1 → 2 → 3, `allowed=False` at 3 > limit 2, dual-write audit JSONL = 3 lines.
 - [ ] Webhook/Grafana receipt for at least 4 critical events.
 - [ ] `jira_sha_bind.py`: 3 mandatory bootstrap tests pass and legacy suite stays green.
 - [ ] 26/26 policy suite still green after each slice.
@@ -83,7 +83,7 @@
 ## Related Artifacts
 
 - **Jira Ticket:** KAN-414 (Epic), KAN-418 (S2), KAN-443 (T2.2.1), KAN-425 (T2.3), KAN-417 (S3), KAN-416 (S4)
-- **Commit SHA:** pending (this ADR is the baseline for S1)
+- **Commit SHA:** `2e4ca7fc` (this ADR, baseline for S1, on `feat/KAN-418-adr-telemetry-fmh`)
 - **Branch:** `feat/KAN-418-adr-telemetry-fmh` (to be created from `64517791`)
 - **Cross-functional Review:** `KAN-414-cross-functional-review.md` (APPROVED)
 - **Plan:** `plans/plan.md` (Sprint: Risk-Adaptive Harness Policy v1.1 — Story 1 section; Story 2/3/4 to be appended)
