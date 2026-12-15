@@ -56,3 +56,6 @@ tmp_test_render/
 # --- LOG FILES (clean pending) ---
 project/kaggle_kernel/horoconsultant-finetune-pipeline.log
 project/kaggle_kernel/train_execution.log
+
+# --- HARNESS POLICY v1.1 (MF3) ---
+plans/offloaded_inputs/

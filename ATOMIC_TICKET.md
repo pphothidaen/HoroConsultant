@@ -1,5 +1,23 @@
 # HoroConsultant — Atomic Ticket Registry (ATOMIC_TICKET.md)
 
+## Sprint: Risk-Adaptive Harness Policy v1.1 — Story 1 (`KAN-415`) [DONE — LOCAL COMMIT PENDING HUMAN REVIEW] (2026-12-15)
+
+- **Epic:** `KAN-414` (`Risk-Tier:Tier-3`, `extends: KAN-SDLC-ROLLOUT`, `Relates` -> `KAN-412`)
+- **Active Entry Story:** `KAN-415` — `[S1] Policy Baseline, Validator & CI Verification Gate` (`Risk-Tier:Tier-2`, `Blocks`: `KAN-418` [S2], `KAN-416` [S4])
+- **Primary Owner:** `Kim Leng Lim`
+- **Factor 0 Intake Artifact:** `~/.hermes/reviews/KAN-414-CFR-7E4DCE0E38A5.json` (`status: DRAFT`, `intake_completed: true`, `grill_me_status: FRAMING_COMPLETE`, `grill_me_completed_by: Kim Leng Lim`, `grill_me_completed_at: 2026-12-15T12:06:50.796906+00:00`)
+- **Worktree & Branch:** `../HoroConsultant-kan-415` (`feat/KAN-415-harness-policy-v1-1-baseline` branched from `main`)
+- **Verified `scripts/ai_sdlc_metrics.py` `DB_PATH`:** `metrics/ai_sdlc_metrics.db` (Dual-DB separation from `~/.hermes/telemetry/review_gates.db`)
+- **Gate Status:** `STORY_1_COMPLETE_PAUSED` (26/26 pytest assertions passed, `verify_agent_evals.py` passed, CI fail-closed dry-runs passed; paused before Story 2/3/4)
+
+| Jira ID | Ref | State / Owner | Actions & Scope | Subtasks & Acceptance |
+|---|---|---|---|---|
+| `KAN-423` | `T1.1` | `DONE` (`agent-developer_core`) | Placed 6 SHA256-verified baseline files (`harness_policy.v1.1.yaml`, `scripts/policy_validator.py`, `tests/test_harness_policy_v1_1.py`, `docs/governance/{assumptions.v1.1.md,AC-9_parity.md,Ticket1_jira_sha_bind_spec.md}`), created `harness_policy.last_known_good.yaml`, added `plans/offloaded_inputs/` to `.gitignore`, verified `repo_metrics_sqlite_path: metrics/ai_sdlc_metrics.db`. | `KAN-434` (`ST1.1.1`), `KAN-435` (`ST1.1.2`) |
+| `KAN-421` | `T1.2` | `DONE` (`agent-qa_tester`) | Verified `pydantic 2.13.4`, `pyyaml 6.0.3`, `pytest 9.1.1` in `.venv`; passed `pytest -v tests/test_harness_policy_v1_1.py` (**26/26 passed**); passed `scripts/verify_agent_evals.py` (0 failed). | `KAN-436` (`ST1.2.1`), `KAN-437` (`ST1.2.2`), `KAN-439` (`ST1.2.3`) |
+| `KAN-420` | `T1.3` | `DONE` (`agent-devops`) | Wired fail-closed Policy Gate (`pytest -v tests/test_harness_policy_v1_1.py`) into `.github/workflows/ci.yml` and `.github/workflows/agent-evals.yml`; verified fail-closed dry-runs (`reserved_v1_2.*.enabled: true` exit=1, duplicate Dual-DB exit=1) and restored clean checksums. | `KAN-438` (`ST1.3.1`), `KAN-441` (`ST1.3.2`) |
+
+---
+
 ## Sprint: Lite Focus Question Smart Routing & Dedicated Hero Card — 100% COMPLETE (2026-10-16)
 
 GOAL: 1) Streamline the focus topic input mechanism in `public/lite.html` by replacing freeform text input with a deterministic single dropdown selector (`id="primary_focus_topic"`, `name="primary_focus_topic"`) featuring 5 core life domains (Career & Business, Finance & Wealth, Love & Relationships, Health & Vitality, Family & Environment) and a default unselected option (`""`). 2) Implement deterministic focus analysis synthesis (<5ms, zero LLM cost) in `api/unified_reading_engine.js` generating a structured `focus_analysis` payload with category title, domain favorability score, Peak Golden Month with proactive guidance, Caution Month with defensive guidance, and strategic guidance. 3) Implement dedicated top-level Hero Card (`#focus-question-hero-card`) in `public/lite.html`, `public/lite.css`, `public/lite.js` dynamically mounted at the very top of `#result-panel` (before `#plain-summary-container`), highlighting the topic title, score meter, 🌟 Peak Golden Month, ⚠️ Caution Month, and 💡 Strategic Guidance; conditionally hidden when the default unselected option is chosen. 4) Validate with Node edge contract tests (`tests/api_unified_reading_edge.test.mjs`) and Pytest regression assertions (`tests/test_horo_lite_unified_reading.py`), registering test provenance baseline in `plans/test_provenance/ticket-kan-123-focus-baseline.json`. 5) Execute pre-release security review (Rayon secret scan 0 leaks, AST audit 0 issues, ecosystem sync check), and deploy to production via DevOps release.
