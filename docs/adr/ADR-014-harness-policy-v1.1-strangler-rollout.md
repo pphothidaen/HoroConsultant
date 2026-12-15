@@ -72,7 +72,7 @@
 - [ ] 6 new event types are emitted and queryable via `get_metrics()` in a staging DB.
 - [x] Atomic counter increments survive concurrent writers (BEGIN IMMEDIATE + bounded retry). Verified: smoke test on temp DB — used 1 → 2 → 3, `allowed=False` at 3 > limit 2, dual-write audit JSONL = 3 lines.
 - [ ] Webhook/Grafana receipt for at least 4 critical events.
-- [ ] `jira_sha_bind.py`: 3 mandatory bootstrap tests pass and legacy suite stays green.
+- [x] `jira_sha_bind.py`: 3 mandatory bootstrap tests pass and legacy suite stays green. Verified: 46 passed (17 legacy jira_sha_bind + 3 new KAN-446/447/448 + 26 policy). Bootstrap accepted only if ALL 4 conditions hold (subject prefix, Issue: BOOTSTRAP, Risk-Tier: Tier-3, policy-only diff via `git diff-tree`).
 - [ ] 26/26 policy suite still green after each slice.
 - [ ] No dual-DB path reachable; duplicate-DB dry run still exits 1.
 
