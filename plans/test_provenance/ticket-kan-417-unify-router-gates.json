@@ -1,0 +1,46 @@
+{
+  "schema_version": "test-provenance-v1",
+  "ticket_id": "TICKET-KAN-417",
+  "sequence": 1,
+  "provenance_status": "VERIFIED",
+  "baseline_parent": "7b8ca87c8692315dbc42e526bbbab159aa5a5864",
+  "test_files": [
+    {
+      "path": "tests/test_tdd_gate.py",
+      "sha256": "b8a6fb6e56eba2cecfd7c04bb839f03b3d5f4f0c89a11a21b06a6d09f74e7951"
+    },
+    {
+      "path": "tests/test_code_reviewer_policy.py",
+      "sha256": "909528ff4ed2e730d408d359d33ee462bf20bef38a971f0e785b6b580b9fb773"
+    }
+  ],
+  "red_tests": [
+    {
+      "command": [
+        "env",
+        "-u",
+        "JIRA_USER_EMAIL",
+        "-u",
+        "JIRA_API_TOKEN",
+        "python3",
+        "-m",
+        "pytest",
+        "-v",
+        "tests/test_tdd_gate.py",
+        "tests/test_code_reviewer_policy.py"
+      ],
+      "expected_exit": 1,
+      "failure_fingerprint": "policy_loader and code_reviewer v1.1 policy functions missing before KAN-417 implementation"
+    }
+  ],
+  "allowed_source_paths": [
+    "scripts/policy_loader.py",
+    "scripts/tdd_gate.py",
+    "project/core/code_reviewer.py"
+  ],
+  "test_owner_role": "qa_tester",
+  "reviewer_role": "code_reviewer",
+  "supersedes": null,
+  "correction_reason": null,
+  "rationale": "Test-first provenance baseline for KAN-417 (Story 3 / Tier-3): central policy_loader.evaluate_route, tdd_gate delegation, and code_reviewer volume_cap/priority_override."
+}
