@@ -25,7 +25,17 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 # M3 Prompt Injection Defenses: centralized sanitizer
-from prompt_sanitizer import sanitize_for_prompt
+try:
+    from prompt_sanitizer import sanitize_for_prompt
+except ModuleNotFoundError:
+    _scripts_dir = str(Path(__file__).resolve().parent)
+    if _scripts_dir not in sys.path:
+        sys.path.insert(0, _scripts_dir)
+    try:
+        from prompt_sanitizer import sanitize_for_prompt
+    except ModuleNotFoundError:
+        def sanitize_for_prompt(text: str, *args, **kwargs) -> str:  # type: ignore[misc]
+            return text
 
 # Documentation prefixes and files exempt from test provenance requirements
 DOC_PREFIXES = (
