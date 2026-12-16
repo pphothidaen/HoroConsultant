@@ -37,6 +37,23 @@ def _mock_git_calls(mock_run, sha="a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2", br
     mock_run.side_effect = side_effect
 
 
+def _mock_bootstrap_git_calls(mock_run, commit_msg, diff_files, sha="a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2", branch="feat/KAN-418-adr-telemetry-fmh"):
+    """Mock git calls dispatching on argv (rev-parse / log / diff-tree)."""
+    def _run(cmd, **kwargs):
+        cmd = list(cmd)
+        if cmd[:2] == ["git", "rev-parse"] and "--abbrev-ref" not in cmd:
+            return MagicMock(returncode=0, stdout=sha)
+        if "--abbrev-ref" in cmd:
+            return MagicMock(returncode=0, stdout=branch)
+        if cmd[:2] == ["git", "log"]:
+            return MagicMock(returncode=0, stdout=commit_msg)
+        if "diff-tree" in cmd:
+            return MagicMock(returncode=0, stdout="\n".join(diff_files))
+        return MagicMock(returncode=0, stdout="")
+
+    mock_run.side_effect = _run
+
+
 class TestJiraRepoBinder(unittest.TestCase):
     """Tests for JiraRepoBinder class."""
 
@@ -44,6 +61,15 @@ class TestJiraRepoBinder(unittest.TestCase):
         """Set up test environment."""
         self.original_env = dict(os.environ)
         os.environ["HORO_GATE_MODE"] = "observation"
+        os.environ.pop("JIRA_USER_EMAIL", None)
+        os.environ.pop("JIRA_API_TOKEN", None)
+        for target in ("jira_sha_bind.DEFAULT_JIRA_USER", "jira_sha_bind.DEFAULT_JIRA_TOKEN"):
+            p = patch(target, "")
+            p.start()
+            self.addCleanup(p.stop)
+        self._attach_patcher = patch.object(JiraRepoBinder, "attach_sha_to_jira", return_value=True)
+        self._attach_patcher.start()
+        self.addCleanup(self._attach_patcher.stop)
 
     def tearDown(self):
         """Restore environment."""
@@ -167,7 +193,10 @@ Risk-Tier: Tier-2
                 # Need to mock the git calls first
                 _mock_git_calls(mock_run)
 
+                self._attach_patcher.stop()
                 binder = JiraRepoBinder(mode="observation")
+                self.assertEqual(binder.jira_user, "")
+                self.assertEqual(binder.jira_token, "")
                 result = binder.attach_sha_to_jira("KAN-122", "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2", "TEST_EVENT")
 
                 self.assertTrue(result)
@@ -245,12 +274,74 @@ Agent-Role: developer
         self.assertTrue(True, "Flow completed - telemetry is best-effort")
 
 
+    @patch("scripts.jira_sha_bind.subprocess.run")
+    def test_bootstrap_recovery_valid_policy_only_commit_passes(self, mock_run):
+        """KAN-425 case 1: all 4 bootstrap conditions met -> PASS (enforce mode)."""
+        commit_msg = """bootstrap-recovery: restore valid schema
+
+Issue: BOOTSTRAP
+Risk-Tier: Tier-3
+"""
+        _mock_bootstrap_git_calls(mock_run, commit_msg, ["harness_policy.v1.1.yaml"])
+        binder = JiraRepoBinder(mode="enforce")
+        valid, errors = binder.verify_commit_trailers(binder.current_sha, "KAN-418")
+        self.assertTrue(valid, f"Expected bootstrap PASS, got: {errors}")
+        self.assertEqual(errors, [])
+
+    @patch("scripts.jira_sha_bind.subprocess.run")
+    def test_bootstrap_trailer_on_normal_commit_blocked(self, mock_run):
+        """KAN-425 case 2: BOOTSTRAP trailer without bootstrap subject -> BLOCK."""
+        commit_msg = """feat: update core logic
+
+Issue: BOOTSTRAP
+Risk-Tier: Tier-3
+"""
+        _mock_bootstrap_git_calls(mock_run, commit_msg, ["harness_policy.v1.1.yaml"])
+        binder = JiraRepoBinder(mode="enforce")
+        valid, errors = binder.verify_commit_trailers(binder.current_sha, "KAN-418")
+        self.assertFalse(valid, "Bootstrap trailer on a normal commit must be blocked")
+        self.assertTrue(
+            any("BOOTSTRAP" in e for e in errors),
+            f"Expected a BOOTSTRAP-related error, got: {errors}",
+        )
+
+    @patch("scripts.jira_sha_bind.subprocess.run")
+    def test_bootstrap_recovery_touching_non_policy_file_blocked(self, mock_run):
+        """KAN-425 case 3: bootstrap commit touching a non-policy file -> BLOCK."""
+        commit_msg = """bootstrap-recovery: hotfix policy and app
+
+Issue: BOOTSTRAP
+Risk-Tier: Tier-3
+"""
+        _mock_bootstrap_git_calls(
+            mock_run,
+            commit_msg,
+            ["harness_policy.v1.1.yaml", "project/core/engine.py"],
+        )
+        binder = JiraRepoBinder(mode="enforce")
+        valid, errors = binder.verify_commit_trailers(binder.current_sha, "KAN-418")
+        self.assertFalse(valid, "Bootstrap commit touching non-policy files must be blocked")
+        self.assertTrue(
+            any("project/core/engine.py" in e for e in errors),
+            f"Expected error naming the disallowed file, got: {errors}",
+        )
+
+
 class TestCLI(unittest.TestCase):
     """Tests for CLI entry point."""
 
     def setUp(self):
         self.original_env = dict(os.environ)
         os.environ["HORO_GATE_MODE"] = "observation"
+        os.environ.pop("JIRA_USER_EMAIL", None)
+        os.environ.pop("JIRA_API_TOKEN", None)
+        for target in ("jira_sha_bind.DEFAULT_JIRA_USER", "jira_sha_bind.DEFAULT_JIRA_TOKEN"):
+            p = patch(target, "")
+            p.start()
+            self.addCleanup(p.stop)
+        attach_p = patch.object(JiraRepoBinder, "attach_sha_to_jira", return_value=True)
+        attach_p.start()
+        self.addCleanup(attach_p.stop)
 
     def tearDown(self):
         os.environ.clear()
