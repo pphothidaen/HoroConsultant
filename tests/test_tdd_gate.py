@@ -11,6 +11,7 @@ import pytest
 REPO_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+import tdd_gate
 from tdd_gate import (
     ALLOWED_TRANSITIONS,
     check_green_state,
@@ -56,8 +57,9 @@ def test_check_red_state_blocked_when_tests_pass(mock_run):
 
 
 @patch("subprocess.run")
-def test_check_red_state_approved_when_tests_fail(mock_run):
+def test_check_red_state_approved_when_tests_fail(mock_run, tmp_path, monkeypatch):
     """TDD RED approved when tests produce non-zero exit code."""
+    monkeypatch.setattr(tdd_gate, "TEST_BASELINE_MANIFEST", str(tmp_path / "baseline_hashes.json"))
     mock_run.return_value = MagicMock(returncode=1, stdout="1 failed")
     ok, msg = check_red_state("tests/dummy.py")
     assert ok

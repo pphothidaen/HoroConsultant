@@ -1,0 +1,39 @@
+{
+  "schema_version": "test-provenance-v1",
+  "ticket_id": "TICKET-KAN-417",
+  "sequence": 2,
+  "provenance_status": "VERIFIED",
+  "baseline_parent": "d04e0a0b019276c56419f38f58a05abf771a9f6f",
+  "test_files": [
+    {
+      "path": "tests/test_tdd_gate.py",
+      "sha256": "0c114b7f6ae9cb97dca4a8fe7e4557951187b8c8803579c0481b0055ac0f4f69"
+    }
+  ],
+  "red_tests": [
+    {
+      "command": [
+        "env",
+        "-u",
+        "JIRA_USER_EMAIL",
+        "-u",
+        "JIRA_API_TOKEN",
+        "python3",
+        "-m",
+        "pytest",
+        "-v",
+        "tests/test_tdd_gate.py"
+      ],
+      "expected_exit": 1,
+      "failure_fingerprint": "test_check_red_state_approved_when_tests_fail wrote to real plans/test_provenance/baseline_hashes.json without tmp_path isolation"
+    }
+  ],
+  "allowed_source_paths": [
+    "tests/test_tdd_gate.py"
+  ],
+  "test_owner_role": "qa_tester",
+  "reviewer_role": "code_reviewer",
+  "supersedes": null,
+  "correction_reason": null,
+  "rationale": "Isolate TEST_BASELINE_MANIFEST with tmp_path in test_check_red_state_approved_when_tests_fail so running pytest never dirties plans/test_provenance/baseline_hashes.json."
+}
