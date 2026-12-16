@@ -27,8 +27,17 @@ class TestCostGovernor(unittest.TestCase):
     def setUp(self):
         """Set up test environment with temporary database."""
         self.original_env = dict(os.environ)
+        os.environ.pop("JIRA_USER_EMAIL", None)
+        os.environ.pop("JIRA_API_TOKEN", None)
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = Path(self.temp_dir.name) / "test_metrics.db"
+        self.dlq_path = Path(self.temp_dir.name) / "dead_letter_escalations.jsonl"
+        p_sub = patch("cost_governance.subprocess.run", return_value=MagicMock(returncode=0))
+        self.mock_subprocess_run = p_sub.start()
+        self.addCleanup(p_sub.stop)
+        p_dlq = patch("cost_governance.DEFAULT_DLQ_PATH", self.dlq_path)
+        p_dlq.start()
+        self.addCleanup(p_dlq.stop)
 
     def tearDown(self):
         """Restore environment."""
@@ -38,7 +47,7 @@ class TestCostGovernor(unittest.TestCase):
 
     def _create_governor(self):
         """Create a CostGovernor with temp database."""
-        return CostGovernor(db_path=self.db_path)
+        return CostGovernor(db_path=self.db_path, dlq_path=self.dlq_path)
 
     def test_fresh_ticket_within_budget(self):
         """Test that a new ticket returns allowed=True."""
@@ -86,6 +95,13 @@ class TestCostGovernor(unittest.TestCase):
 
         # Trigger escalation
         gov.trigger_escalation(ticket_id, role, "Test escalation reason")
+        self.mock_subprocess_run.assert_called_once()
+        cmd = self.mock_subprocess_run.call_args[0][0]
+        self.assertIn("scripts/jira_sha_bind.py", cmd)
+        self.assertIn("--ticket-id", cmd)
+        self.assertIn(ticket_id, cmd)
+        self.assertIn("--event", cmd)
+        self.assertIn("ESCALATION_CODE_REVIEWER", cmd)
 
         # Check DB status
         with gov._get_connection() as conn:
@@ -241,8 +257,17 @@ class TestCLI(unittest.TestCase):
 
     def setUp(self):
         self.original_env = dict(os.environ)
+        os.environ.pop("JIRA_USER_EMAIL", None)
+        os.environ.pop("JIRA_API_TOKEN", None)
         self.temp_dir = tempfile.TemporaryDirectory()
         self.db_path = Path(self.temp_dir.name) / "test_metrics.db"
+        self.dlq_path = Path(self.temp_dir.name) / "dead_letter_escalations.jsonl"
+        p_sub = patch("cost_governance.subprocess.run", return_value=MagicMock(returncode=0))
+        self.mock_subprocess_run = p_sub.start()
+        self.addCleanup(p_sub.stop)
+        p_dlq = patch("cost_governance.DEFAULT_DLQ_PATH", self.dlq_path)
+        p_dlq.start()
+        self.addCleanup(p_dlq.stop)
 
     def tearDown(self):
         os.environ.clear()
@@ -295,6 +320,77 @@ class TestCLI(unittest.TestCase):
         # Verify reset
         result = self._run_cli(["status", "--ticket-id", "KAN-122", "--role", "developer"])
         self.assertEqual(result, 0)
+
+
+class TestCostGovernorV11(unittest.TestCase):
+    """Tests for harness_policy.v1.1.yaml 7-role caps, effective_cap, and DLQ (KAN-429)."""
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.temp_dir.name) / "test_metrics.db"
+        self.dlq_path = Path(self.temp_dir.name) / "dead_letter_escalations.jsonl"
+        self.policy_path = Path(__file__).parent.parent / "harness_policy.v1.1.yaml"
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_loads_seven_roles_and_tier_caps_with_fallback(self):
+        from cost_governance import load_cost_policy
+        policy = load_cost_policy(self.policy_path)
+        expected_roles = {"reader", "qa_tester", "developer", "code_reviewer", "red_team", "blue_team", "lead_synthesis"}
+        self.assertEqual(set(policy["per_role_caps"].keys()), expected_roles)
+        self.assertEqual(policy["tier_task_caps"]["tier_1_low"], 30_000)
+        self.assertEqual(policy["tier_task_caps"]["tier_2_standard"], 150_000)
+        self.assertEqual(policy["tier_task_caps"]["tier_3_high"], 250_000)
+
+        fallback = load_cost_policy(Path(self.temp_dir.name) / "missing.yaml")
+        self.assertEqual(set(fallback["per_role_caps"].keys()), expected_roles)
+
+    def test_effective_cap_uses_min_role_and_task_remaining(self):
+        gov = CostGovernor(db_path=self.db_path, policy_path=self.policy_path, dlq_path=self.dlq_path)
+        # tier_1_low task cap = 30,000; developer role cap = 100,000
+        gov.increment_attempt("KAN-458", "qa_tester", tokens_used=20_000)
+        self.assertEqual(gov.effective_cap("KAN-458", "developer", tier="tier_1_low"), 10_000)
+
+    def test_readonly_budget_exhausted_returns_partial_without_dlq(self):
+        gov = CostGovernor(db_path=self.db_path, policy_path=self.policy_path, dlq_path=self.dlq_path)
+        gov.increment_attempt("KAN-458-RO", "reader", tokens_used=15_000)
+        res = gov.evaluate_budget("KAN-458-RO", "reader", tier="tier_2_standard")
+        self.assertFalse(res["allowed"])
+        self.assertEqual(res["error_code"], "READONLY_BUDGET_EXHAUSTED")
+        self.assertEqual(res["disposition"], "RETURN_PARTIAL")
+        self.assertFalse(res["dlq_written"])
+        self.assertFalse(self.dlq_path.exists())
+
+    def test_task_budget_exhausted_writes_nine_field_dlq(self):
+        gov = CostGovernor(db_path=self.db_path, policy_path=self.policy_path, dlq_path=self.dlq_path)
+        gov.increment_attempt("KAN-458-TASK", "developer", tokens_used=30_000)
+        res = gov.evaluate_budget("KAN-458-TASK", "developer", tier="tier_1_low", partial_artifact_ref="plans/p.md", last_evidence_ref="ev-1")
+        self.assertFalse(res["allowed"])
+        self.assertEqual(res["error_code"], "TASK_BUDGET_EXHAUSTED")
+        self.assertTrue(res["dlq_written"])
+        record = json.loads(self.dlq_path.read_text(encoding="utf-8").strip())
+        for field in ("dlq_id", "task_id", "policy_version", "trigger", "error_code", "partial_artifact_ref", "budget_spent", "last_evidence_ref", "created_at"):
+            self.assertIn(field, record)
+
+    def test_no_progress_threshold_two_with_normalized_sha256(self):
+        gov = CostGovernor(db_path=self.db_path, policy_path=self.policy_path, dlq_path=self.dlq_path)
+        r1 = gov.record_error_and_check_progress("KAN-460", "developer", "2026-12-16T10:00:00Z Error at line 12 0xdeadbeef: boom")
+        self.assertEqual(r1["action"], "retry")
+        r2 = gov.record_error_and_check_progress("KAN-460", "developer", "2026-12-16T10:05:00Z Error at line 99 0xcafebabe: boom")
+        self.assertEqual(r2["action"], "dlq")
+        self.assertEqual(r2["error_code"], "NO_PROGRESS_DETECTED")
+        self.assertTrue(r2["dlq_written"])
+
+    def test_schema_error_repair_retry_then_dlq(self):
+        gov = CostGovernor(db_path=self.db_path, policy_path=self.policy_path, dlq_path=self.dlq_path)
+        r1 = gov.record_error_and_check_progress("KAN-460-SCH", "developer", "bad json", is_schema_error=True)
+        self.assertEqual(r1["action"], "repair_retry")
+        self.assertFalse(r1["dlq_written"])
+        r2 = gov.record_error_and_check_progress("KAN-460-SCH", "developer", "bad json", is_schema_error=True)
+        self.assertEqual(r2["action"], "dlq")
+        self.assertEqual(r2["error_code"], "UNRECOVERABLE_SCHEMA_ERROR")
+        self.assertTrue(r2["dlq_written"])
 
 
 if __name__ == "__main__":
