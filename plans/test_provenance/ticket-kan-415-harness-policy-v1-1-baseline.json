@@ -1,0 +1,43 @@
+{
+  "schema_version": "test-provenance-v1",
+  "ticket_id": "TICKET-KAN-415",
+  "sequence": 1,
+  "provenance_status": "VERIFIED",
+  "baseline_parent": "7c201ee702854d86d6340f7da6ef200b9bd47ee2",
+  "test_files": [
+    {
+      "path": "tests/test_harness_policy_v1_1.py",
+      "sha256": "264c4f2a3044644998d796affb7580505555505fae92aa92171768f9584f80e1"
+    }
+  ],
+  "red_tests": [
+    {
+      "command": [
+        "python3",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_harness_policy_v1_1.py"
+      ],
+      "expected_exit": 1,
+      "failure_fingerprint": "ModuleNotFoundError: No module named 'scripts.policy_validator' before policy implementation commit"
+    }
+  ],
+  "allowed_source_paths": [
+    "ATOMIC_TICKET.md",
+    ".gitignore",
+    "harness_policy.v1.1.yaml",
+    "harness_policy.last_known_good.yaml",
+    "scripts/policy_validator.py",
+    "docs/governance/assumptions.v1.1.md",
+    "docs/governance/AC-9_parity.md",
+    "docs/governance/Ticket1_jira_sha_bind_spec.md",
+    ".github/workflows/ci.yml",
+    ".github/workflows/agent-evals.yml"
+  ],
+  "test_owner_role": "qa_tester",
+  "reviewer_role": "code_reviewer",
+  "supersedes": null,
+  "correction_reason": null,
+  "rationale": "Test-first provenance baseline for Risk-Adaptive Harness Policy v1.1 (KAN-415 / Epic KAN-414): locks all 26 policy, invariant, and micro-patch assertions before committing harness_policy.v1.1.yaml, scripts/policy_validator.py, governance docs, and CI gate workflows."
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": "test-provenance-v1",
+  "ticket_id": "TICKET-KAN-429",
+  "sequence": 1,
+  "provenance_status": "VERIFIED",
+  "baseline_parent": "e85f8381e90f1d19648c9b83e42dc8cff5d0f170",
+  "test_files": [
+    {
+      "path": "tests/test_cost_governance.py",
+      "sha256": "e13963ed94922f91bdb119c7ea07f7e4cf2280d8245c6761bf2e72a8e6233baa"
+    }
+  ],
+  "red_tests": [
+    {
+      "command": [
+        "env",
+        "-u",
+        "JIRA_USER_EMAIL",
+        "-u",
+        "JIRA_API_TOKEN",
+        "python3",
+        "-m",
+        "pytest",
+        "-v",
+        "tests/test_cost_governance.py"
+      ],
+      "expected_exit": 1,
+      "failure_fingerprint": "6 new tests in TestCostGovernorV11 fail before 7-role/effective_cap/DLQ implementation"
+    }
+  ],
+  "allowed_source_paths": [
+    "scripts/cost_governance.py"
+  ],
+  "test_owner_role": "qa_tester",
+  "reviewer_role": "code_reviewer",
+  "supersedes": null,
+  "correction_reason": null,
+  "rationale": "Test-first provenance baseline for KAN-429 (Story 4 / T4.1): 7-role caps, effective_cap, READONLY_BUDGET_EXHAUSTED vs TASK_BUDGET_EXHAUSTED, no_progress_threshold=2, schema_error_repair_retries=1, and 9-field DLQ."
+}

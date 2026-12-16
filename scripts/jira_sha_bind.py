@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import fnmatch
 import json
 import os
 import re
@@ -95,6 +96,41 @@ class JiraRepoBinder:
             return False, [f"Failed to read commit log for {commit_sha}"]
 
         commit_msg = res.stdout
+
+        # --- Bootstrap recovery path (KAN-425, harness_policy v1.1) ---
+        # 'Issue: BOOTSTRAP' is accepted ONLY when all 4 conditions hold:
+        #   1. subject starts with 'bootstrap-recovery:'
+        #   2. Issue trailer is exactly BOOTSTRAP (not NONE)
+        #   3. Risk-Tier trailer is Tier-3
+        #   4. every changed file matches harness_policy*.yaml (>= 1 file)
+        bootstrap_match = re.search(r"^\s*Issue:\s*(\S+)", commit_msg, re.MULTILINE | re.IGNORECASE)
+        if bootstrap_match and bootstrap_match.group(1).upper() == "BOOTSTRAP":
+            subject = next((ln.strip() for ln in commit_msg.splitlines() if ln.strip()), "")
+            boot_errors = []
+            if not subject.startswith("bootstrap-recovery:"):
+                boot_errors.append(
+                    "BOOTSTRAP trailer on non-bootstrap commit: subject must start with 'bootstrap-recovery:'"
+                )
+            tier_m = re.search(r"^\s*Risk-Tier:\s*(Tier-[123])", commit_msg, re.MULTILINE | re.IGNORECASE)
+            if not tier_m or tier_m.group(1).lower() != "tier-3":
+                boot_errors.append("BOOTSTRAP requires 'Risk-Tier: Tier-3' trailer")
+            diff = subprocess.run(
+                ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", commit_sha],
+                capture_output=True, text=True,
+            )
+            changed = [ln.strip() for ln in diff.stdout.splitlines() if ln.strip()] if diff.returncode == 0 else []
+            if not changed:
+                boot_errors.append("BOOTSTRAP commit has no changed files (expected harness_policy*.yaml only)")
+            for f in changed:
+                if "/" in f or not fnmatch.fnmatch(Path(f).name, "harness_policy*.yaml"):
+                    boot_errors.append(f"BOOTSTRAP commit touches disallowed file: {f}")
+            if boot_errors:
+                for e in boot_errors:
+                    print(f"[JIRA-BIND BOOTSTRAP BLOCK] {e}")
+                print(f"[JIRA-BIND] Bootstrap recovery DENIED for {commit_sha[:7]} ({len(boot_errors)} condition(s) failed)")
+            else:
+                print("[JIRA-BIND BOOTSTRAP] Valid bootstrap-recovery commit (policy files only, Tier-3) — accepted without Jira ticket binding")
+            return len(boot_errors) == 0, boot_errors
 
         # Check Issue trailer (REQUIRED)
         issue_match = re.search(r"^\s*Issue:\s*(KAN-[0-9]+)", commit_msg, re.MULTILINE | re.IGNORECASE)
