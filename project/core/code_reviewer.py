@@ -822,5 +822,49 @@ def main():
     sys.exit(0 if report["overall_status"] == "READY_FOR_PROD" else 1)
 
 
+_DEFAULT_REVIEWER_POLICY = {
+    "volume_cap": 8,
+    "severity_weights": {"CRITICAL": 5, "SECURITY_HIGH": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "INFO": 1},
+    "priority_override": ["CRITICAL", "SECURITY_HIGH"],
+    "mode_terminology": {"hard": "enforce", "soft": "advisory", "observation": "observation"},
+}
+
+
+def load_reviewer_policy(policy_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Load static_review volume_cap, severity_weights, priority_override, and mode_terminology."""
+    try:
+        import sys as _sys
+        _scripts = Path(__file__).resolve().parent.parent.parent / "scripts"
+        if str(_scripts) not in _sys.path:
+            _sys.path.insert(0, str(_scripts))
+        from policy_loader import load_policy  # type: ignore
+        cfg = load_policy(policy_path)
+    except Exception:
+        return dict(_DEFAULT_REVIEWER_POLICY)
+
+    sr = ((cfg.get("router") or {}).get("gates") or {}).get("static_review") or {}
+    return {
+        "volume_cap": int(sr.get("volume_cap", _DEFAULT_REVIEWER_POLICY["volume_cap"])),
+        "severity_weights": dict(sr.get("severity_weights") or _DEFAULT_REVIEWER_POLICY["severity_weights"]),
+        "priority_override": list(sr.get("priority_override") or _DEFAULT_REVIEWER_POLICY["priority_override"]),
+        "mode_terminology": dict(cfg.get("mode_terminology") or _DEFAULT_REVIEWER_POLICY["mode_terminology"]),
+    }
+
+
+def cap_and_prioritize_findings(findings: List[Dict[str, Any]], policy: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Sort findings by severity weight descending and preserve priority_override under volume_cap."""
+    pol = policy if policy is not None else load_reviewer_policy()
+    weights = pol["severity_weights"]
+    overrides = set(pol["priority_override"])
+    cap = int(pol["volume_cap"])
+
+    sorted_all = sorted(findings, key=lambda f: weights.get(str(f.get("severity", "INFO")).upper(), 1), reverse=True)
+    urgent = [f for f in sorted_all if str(f.get("severity", "")).upper() in overrides]
+    rest = [f for f in sorted_all if str(f.get("severity", "")).upper() not in overrides]
+    if len(urgent) >= cap:
+        return urgent
+    return urgent + rest[: cap - len(urgent)]
+
+
 if __name__ == "__main__":
     main()
