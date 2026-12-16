@@ -1,0 +1,37 @@
+{
+  "schema_version": "test-provenance-v1",
+  "ticket_id": "TICKET-KAN-425",
+  "sequence": 2,
+  "provenance_status": "VERIFIED",
+  "baseline_parent": "6cb13fc10e9eb09305ea449d3a4596a4536acf6a",
+  "test_files": [
+    {
+      "path": "tests/test_jira_sha_bind.py",
+      "sha256": "adcdf3d1b01a4579694a9cb406da9dd7521501f685fa92fc10d658b5409131e8"
+    }
+  ],
+  "red_tests": [
+    {
+      "command": [
+        "env",
+        "-u",
+        "JIRA_USER_EMAIL",
+        "-u",
+        "JIRA_API_TOKEN",
+        "pytest",
+        "-v",
+        "tests/test_jira_sha_bind.py"
+      ],
+      "expected_exit": 1,
+      "failure_fingerprint": "isolation-hardening: mock JiraRepoBinder.attach_sha_to_jira + clear env credentials (20 passed)"
+    }
+  ],
+  "allowed_source_paths": [
+    "scripts/jira_sha_bind.py"
+  ],
+  "test_owner_role": "qa_tester",
+  "reviewer_role": "code_reviewer",
+  "supersedes": "f6b7a02bcb6d5c23f934fc9b684048eafa53903d",
+  "correction_reason": "Mock JiraRepoBinder.attach_sha_to_jira and clear JIRA_USER_EMAIL/JIRA_API_TOKEN in setUp so unit tests never fire live HTTP requests or leave provenance_ledger.jsonl in the worktree.",
+  "rationale": "Isolates tests/test_jira_sha_bind.py from live Jira HTTP calls and worktree side effects; verified 20 passed in 0.05s."
+}

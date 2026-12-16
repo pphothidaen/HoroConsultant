@@ -61,6 +61,15 @@ class TestJiraRepoBinder(unittest.TestCase):
         """Set up test environment."""
         self.original_env = dict(os.environ)
         os.environ["HORO_GATE_MODE"] = "observation"
+        os.environ.pop("JIRA_USER_EMAIL", None)
+        os.environ.pop("JIRA_API_TOKEN", None)
+        for target in ("jira_sha_bind.DEFAULT_JIRA_USER", "jira_sha_bind.DEFAULT_JIRA_TOKEN"):
+            p = patch(target, "")
+            p.start()
+            self.addCleanup(p.stop)
+        self._attach_patcher = patch.object(JiraRepoBinder, "attach_sha_to_jira", return_value=True)
+        self._attach_patcher.start()
+        self.addCleanup(self._attach_patcher.stop)
 
     def tearDown(self):
         """Restore environment."""
@@ -184,7 +193,10 @@ Risk-Tier: Tier-2
                 # Need to mock the git calls first
                 _mock_git_calls(mock_run)
 
+                self._attach_patcher.stop()
                 binder = JiraRepoBinder(mode="observation")
+                self.assertEqual(binder.jira_user, "")
+                self.assertEqual(binder.jira_token, "")
                 result = binder.attach_sha_to_jira("KAN-122", "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2", "TEST_EVENT")
 
                 self.assertTrue(result)
@@ -321,6 +333,15 @@ class TestCLI(unittest.TestCase):
     def setUp(self):
         self.original_env = dict(os.environ)
         os.environ["HORO_GATE_MODE"] = "observation"
+        os.environ.pop("JIRA_USER_EMAIL", None)
+        os.environ.pop("JIRA_API_TOKEN", None)
+        for target in ("jira_sha_bind.DEFAULT_JIRA_USER", "jira_sha_bind.DEFAULT_JIRA_TOKEN"):
+            p = patch(target, "")
+            p.start()
+            self.addCleanup(p.stop)
+        attach_p = patch.object(JiraRepoBinder, "attach_sha_to_jira", return_value=True)
+        attach_p.start()
+        self.addCleanup(attach_p.stop)
 
     def tearDown(self):
         os.environ.clear()
