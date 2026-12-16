@@ -700,11 +700,28 @@ def detect_risk_tier(changed_files: list[str]) -> str:
     if not changed_files:
         return "Tier 1"
     try:
-        from policy_loader import evaluate_route
-    except ImportError:
-        from scripts.policy_loader import evaluate_route  # type: ignore
-    route = evaluate_route(changed_files)
-    return f"Tier {route['risk_tier_num']}"
+        try:
+            from policy_loader import evaluate_route
+        except ImportError:
+            from scripts.policy_loader import evaluate_route  # type: ignore
+        route = evaluate_route(changed_files)
+        return f"Tier {route['risk_tier_num']}"
+    except ModuleNotFoundError:
+        # Fallback for isolated temp-repo pre-push hook environments without policy_loader.
+        for f in changed_files:
+            if any(p in f for p in TIER3_PATTERNS):
+                return "Tier 3"
+        for f in changed_files:
+            name = Path(f).name
+            ext = Path(f).suffix.lower()
+            if (
+                f.startswith(TIER1_PREFIXES)
+                or name in TIER1_DOTFILES
+                or ext in TIER1_EXTENSIONS
+            ):
+                continue
+            return "Tier 2"
+        return "Tier 1"
 
 
 def verify_adr_prerequisite(ticket_id: str, tier: str) -> tuple[bool, str]:
