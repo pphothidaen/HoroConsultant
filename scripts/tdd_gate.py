@@ -686,29 +686,15 @@ TIER1_DOTFILES = {".gitignore", ".gitattributes", ".gitmodules", ".dockerignore"
 
 
 def detect_risk_tier(changed_files: list[str]) -> str:
-    """Analyze risk tier from changed file paths (Tier 1, 2, 3)."""
+    """Analyze risk tier from changed file paths via central policy_loader (Tier 1, 2, 3)."""
     if not changed_files:
         return "Tier 1"
-
-    for file_path in changed_files:
-        if any(pattern in file_path for pattern in TIER3_PATTERNS):
-            return "Tier 3"
-
-    all_tier1 = True
-    for file_path in changed_files:
-        ext = os.path.splitext(file_path)[1].lower()
-        basename = os.path.basename(file_path).lower()
-        is_tier1_ext = ext in TIER1_EXTENSIONS
-        is_tier1_prefix = file_path.startswith(TIER1_PREFIXES)
-        is_tier1_dotfile = basename in TIER1_DOTFILES
-        if not is_tier1_ext and not is_tier1_prefix and not is_tier1_dotfile:
-            all_tier1 = False
-            break
-
-    if all_tier1:
-        return "Tier 1"
-
-    return "Tier 2"
+    try:
+        from policy_loader import evaluate_route
+    except ImportError:
+        from scripts.policy_loader import evaluate_route  # type: ignore
+    route = evaluate_route(changed_files)
+    return f"Tier {route['risk_tier_num']}"
 
 
 def verify_adr_prerequisite(ticket_id: str, tier: str) -> tuple[bool, str]:

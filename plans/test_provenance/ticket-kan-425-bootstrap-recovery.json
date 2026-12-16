@@ -1,0 +1,35 @@
+{
+  "schema_version": "test-provenance-v1",
+  "ticket_id": "TICKET-KAN-425",
+  "sequence": 1,
+  "provenance_status": "VERIFIED",
+  "baseline_parent": "121ee1442eee5f96f270fe0525c7dd4e82b7dc07",
+  "test_files": [
+    {
+      "path": "tests/test_jira_sha_bind.py",
+      "sha256": "5835ddbce22f046edd0051dab2847e184bf6616a55790ea6d936890ea27dfb24"
+    }
+  ],
+  "red_tests": [
+    {
+      "command": [
+        "python3",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_jira_sha_bind.py"
+      ],
+      "expected_exit": 1,
+      "failure_fingerprint": "3 failed, 17 passed before bootstrap implementation: test_bootstrap_recovery_valid_policy_only_commit_passes, test_bootstrap_trailer_on_normal_commit_blocked, test_bootstrap_recovery_touching_non_policy_file_blocked (Missing 'Issue: KAN-418' trailer)"
+    }
+  ],
+  "allowed_source_paths": [
+    "scripts/jira_sha_bind.py",
+    "docs/adr/ADR-014-harness-policy-v1.1-strangler-rollout.md"
+  ],
+  "test_owner_role": "qa_tester",
+  "reviewer_role": "code_reviewer",
+  "supersedes": null,
+  "correction_reason": null,
+  "rationale": "Test-first provenance baseline for KAN-425 (Story 2 / S2 bootstrap): locks 3 mandatory bootstrap-recovery cases (KAN-446/447/448 valid/blocked/non-policy) plus 17 legacy jira_sha_bind tests before committing the 4-condition BOOTSTRAP enforcement in scripts/jira_sha_bind.py. RED verified 3 failed/17 passed; GREEN verified 46 passed with test_harness_policy_v1_1."
+}
