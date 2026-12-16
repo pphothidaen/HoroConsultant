@@ -93,3 +93,24 @@ def test_check_green_state_approved(mock_glob, mock_run):
     ok, msg = check_green_state("KAN-105", "tests/dummy.py")
     assert ok
     assert "All tests passed and provenance manifest verified" in msg
+
+
+def test_policy_loader_evaluate_route_tiers_and_highest_risk_wins():
+    """KAN-417 T3.1: central policy_loader enforces highest_risk_wins and JSON separation."""
+    from policy_loader import evaluate_route
+
+    assert evaluate_route(["README.md"])["tier"] == "tier_1_low"
+    assert evaluate_route(["docs/fixtures/sample.json"])["tier"] == "tier_1_low"
+    assert evaluate_route(["package.json"])["tier"] == "tier_2_standard"
+    assert evaluate_route(["tests/test_tdd_gate.py"])["tier"] == "tier_2_standard"
+    assert evaluate_route(["README.md", "project/core/engine.py"])["tier"] == "tier_3_high"
+    assert evaluate_route([], action_intent="readonly")["lane"] == "readonly_lane"
+
+
+def test_tdd_gate_detect_risk_tier_delegates_to_policy_loader():
+    """KAN-417 T3.1: tdd_gate.detect_risk_tier uses central policy_loader."""
+    from tdd_gate import detect_risk_tier
+
+    assert detect_risk_tier(["docs/guide.md"]) == "Tier 1"
+    assert detect_risk_tier(["tests/test_tdd_gate.py"]) == "Tier 2"
+    assert detect_risk_tier(["project/core/code_reviewer.py"]) == "Tier 3"
