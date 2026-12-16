@@ -569,7 +569,7 @@ def check_green_integration_state(issue_key: str, test_target: Optional[str] = N
     if unit_files:
         passed, output, code = _run_pytest(unit_files, "unit")
         if not passed:
-            return False, f"Unit tests failed with exit code {code}. Output: {output}"
+            return False, f"TDD GREEN requires all tests to pass. Unit tests failed with exit code {code}. Output: {output}"
 
     # Check if all changed files are documentation-only
     if commit is not None:
@@ -656,7 +656,7 @@ def verify_transition(
         ok, msg = check_red_unit_state(commit)
     elif target_normalized == "TDD_GREEN_UNIT":
         ok, msg = check_green_unit_state(issue_key, commit)
-    elif target_normalized == "TDD_GREEN_INTEGRATION":
+    elif target_normalized in ("TDD_GREEN_INTEGRATION", "TDD GREEN"):
         ok, msg = check_green_integration_state(issue_key, test_target, commit)
     elif target_normalized == "REVIEW_PENDING":
         # Verify manifest exists and all tests pass (redundant check)
@@ -664,8 +664,8 @@ def verify_transition(
     else:
         ok, msg = True, f"Transition from '{current_normalized}' to '{target_normalized}' approved."
 
-    # Save TDD state if transition approved
-    if ok:
+    # Save TDD state if transition approved (skip during read-only commit/hook checks)
+    if ok and commit is None:
         _save_tdd_state(issue_key, target_normalized)
 
     return ok, msg
