@@ -130,10 +130,12 @@ def test_developer_catalog_and_generated_mirrors_match_the_source() -> None:
     ).casefold()
     assert markdown_body == source_prompt.strip()
 
+    from scripts.prompt_sanitizer import sanitize_for_prompt
+
     codex = tomllib.loads(
         (ROOT / ".codex" / "agents" / "developer.toml").read_text(encoding="utf-8")
     )
-    assert codex["developer_instructions"].startswith(source_prompt.rstrip())
+    assert codex["developer_instructions"].startswith(sanitize_for_prompt(source_prompt).rstrip())
 
     sync = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "sync_ai_agent_ecosystem.py"), "--check"],

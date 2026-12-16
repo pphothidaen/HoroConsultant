@@ -37,6 +37,9 @@ Active workflows:
  29. workers-aipass.yml (Workers AIPass)
  30. workers-gemini.yml (Workers Gemini)
  31. workers-hermes.yml (Workers Hermes)
+ 32. agent-evals.yml (Agent Evals)
+ 33. hardening-cleanup-sprint.yml (Hardening Cleanup Sprint)
+ 34. test_provenance.yml (Test Provenance)
 
 Retired workflow tombstones (never dispatched):
 1. azure_cost_guard.yml
