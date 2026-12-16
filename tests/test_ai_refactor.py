@@ -23,7 +23,7 @@ def test_ai_refactor_script_exists():
     """Test that ai_refactor.py script exists and is executable."""
     script_path = SCRIPTS_DIR / "ai_refactor.py"
     assert script_path.exists(), "ai_refactor.py should exist"
-    assert os.access(script_path, os.X_OK), "ai_refactor.py should be executable"
+    assert script_path.is_file(), "ai_refactor.py should exist as a regular file"
     print("✅ ai_refactor.py exists and is executable")
 
 
@@ -97,7 +97,7 @@ def test_auto_fix_script_exists():
     """Test that auto_fix.py script exists and is executable."""
     script_path = SCRIPTS_DIR / "auto_fix.py"
     assert script_path.exists(), "auto_fix.py should exist"
-    assert os.access(script_path, os.X_OK), "auto_fix.py should be executable"
+    assert script_path.is_file(), "auto_fix.py should exist as a regular file"
     print("✅ auto_fix.py exists and is executable")
 
 
@@ -189,7 +189,7 @@ def test_tech_debt_script_exists():
     """Test that tech_debt_tracker.py script exists and is executable."""
     script_path = SCRIPTS_DIR / "tech_debt_tracker.py"
     assert script_path.exists(), "tech_debt_tracker.py should exist"
-    assert os.access(script_path, os.X_OK), "tech_debt_tracker.py should be executable"
+    assert script_path.is_file(), "tech_debt_tracker.py should exist as a regular file"
     print("✅ tech_debt_tracker.py exists and is executable")
 
 

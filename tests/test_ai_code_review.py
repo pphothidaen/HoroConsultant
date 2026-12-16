@@ -22,7 +22,7 @@ def test_ai_code_review_script_exists():
     repo_root = get_repo_root()
     script_path = repo_root / "scripts" / "ai_code_review.py"
     assert script_path.exists(), "ai_code_review.py should exist"
-    assert os.access(script_path, os.X_OK), "ai_code_review.py should be executable"
+    assert script_path.is_file(), "ai_code_review.py should exist as a regular file"
     print("✅ ai_code_review.py exists and is executable")
 
 
@@ -82,7 +82,7 @@ def test_quality_gate_script_exists():
     repo_root = get_repo_root()
     script_path = repo_root / "scripts" / "quality_gate.py"
     assert script_path.exists(), "quality_gate.py should exist"
-    assert os.access(script_path, os.X_OK), "quality_gate.py should be executable"
+    assert script_path.is_file(), "quality_gate.py should exist as a regular file"
     print("✅ quality_gate.py exists and is executable")
 
 

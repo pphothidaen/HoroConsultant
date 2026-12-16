@@ -130,6 +130,9 @@ WORKFLOWS: tuple[tuple[str, str, dict[str, str]], ...] = (
     ("workers-aipass.yml", "Workers AIPass", {}),
     ("workers-gemini.yml", "Workers Gemini", {}),
     ("workers-hermes.yml", "Workers Hermes", {}),
+    ("agent-evals.yml", "Agent Evals", {}),
+    ("hardening-cleanup-sprint.yml", "Hardening Cleanup Sprint", {}),
+    ("test_provenance.yml", "Test Provenance", {}),
 )
 
 WorkflowStatus = Literal["RETIRED", "TRIGGERED", "FAILED", "ERROR"]
