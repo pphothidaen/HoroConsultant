@@ -527,8 +527,9 @@ def check_red_unit_state(commit: Optional[str] = None) -> Tuple[bool, str]:
         if passed:
             return False, "Integration tests now pass - cannot proceed to TDD_RED_UNIT without failing integration tests."
 
-    # Save test baseline for anti-tampering
-    save_test_baseline("TDD_RED")
+    # Save test baseline for anti-tampering (skip during read-only commit checks)
+    if commit is None:
+        save_test_baseline("TDD_RED")
 
     # Verify unit tests fail
     _, unit_files = _collect_test_files()
