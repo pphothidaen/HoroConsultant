@@ -1,0 +1,791 @@
+# ==============================================================================
+# Risk-Adaptive Harness Policy (v1.1.0) — Single Source of Truth
+# Phase v1.1 Core (WP1, WP4, WP2, WP5, WP6, WP7) + Reserved v1.2 Placeholders
+# Loaded & frozen as an immutable snapshot at task intake.
+# ==============================================================================
+
+policy_metadata:
+  policy_version: "1.1.0"
+  snapshot_immutable: true
+  last_known_good_path: "harness_policy.last_known_good.yaml"
+
+# Global canonical mode mapping (R4 — avoids duplicating per gate)
+mode_terminology:
+  hard: "enforce"
+  soft: "advisory"
+  observation: "observation"
+
+# ==============================================================================
+# WP4: Security Boundary (Fast-Path & Readonly Lane CANNOT bypass)
+# ==============================================================================
+security_boundary:
+  hardline_floor:
+    action: "block"
+    applies_to_all_lanes_and_tiers: true
+    normalize_then_match: true
+    deny_patterns:
+      - '(?i)rm\s+-rf\s+/'
+      - '(?i)chmod\s+777\b'
+      - '(?i)git\s+push\s+--force(\s+origin)?\s+main\b'
+      - '(?i)curl\s+.*\|\s*(ba)?sh\b'
+      - '(?i)(api[_-]?key|secret[_-]?token|password)\s*=\s*["''][^"'']{8,}["'']'
+    allowlist_mode_tools:
+      - "terminal"
+      - "deploy_prod"
+      - "db_migration"
+    forbid_self_approval_roles:
+      - "agent"
+      - "developer"
+      - "lead_agent"
+      - "orchestrator"
+      - "subagent"
+    transitive_delegation_check: true
+
+  # B3, M6, MF3: Minimal inline untrusted guard (full taint engine reserved_v1.2)
+  untrusted_input_guard:
+    treat_tool_output_as_untrusted: true
+    detection_engine: "static_regex"
+    injection_patterns:
+      - '(?i)ignore\s+(all\s+)?previous\s+instructions'
+      - '(?i)(fast_path|break_glass|intake_completed)\s*[:=]\s*true'
+      - '(?i)status\s*[:=]\s*APPROVED'
+      - '(?i)<\|im_start\|>system'
+    forbidden_control_flags:
+      - "fast_path"
+      - "break_glass"
+      - "intake_completed"
+      - "APPROVED"
+    delimiter_open: "<UNTRUSTED_CONTENT>"
+    delimiter_close: "</UNTRUSTED_CONTENT>"
+    delimiter_escape: "html_entity"
+    case_insensitive: true
+    metadata_position: "tool_result_tail"
+    max_inline_chars: 30000
+    offload_dir: "plans/offloaded_inputs"
+    offload_gitignored: true
+    rewrap_on_offload_read: true
+
+  # D1, D2, B1, B6, X3, R7
+  break_glass:
+    enabled: true
+    mode: "child_snapshot"
+    require_fields:
+      - "parent_policy_version"
+      - "failed_rule"
+      - "residual_risk"
+      - "compensating_control"
+      - "approver"
+      - "reason"
+      - "expires_at"
+    auto_expire_minutes: 60
+    max_uses_per_24h: 2
+    counter_backend: "sqlite_review_telemetry"
+    sqlite_transaction_mode: "BEGIN IMMEDIATE"
+    sqlite_lock_retry_count: 3
+    sqlite_lock_retry_backoff_ms: 100
+    on_counter_read_error: "fail_closed"
+    dual_write_audit_jsonl: "plans/break_glass_audit.jsonl"
+    excluded_paths:
+      - "harness_policy*.yaml"
+    on_expiry_in_flight:
+      tier_1_low: "complete_current_step_then_reevaluate"
+      tier_2_standard: "complete_current_step_then_reevaluate"
+      tier_3_high: "fail_closed"
+    step_unit_definition: "single_atomic_tool_or_subtask"
+
+  # B6, X1, MF4, M7: Human-only recovery when policy itself is broken
+  policy_bootstrap_recovery:
+    human_only: true
+    allowed_paths:
+      - "harness_policy*.yaml"
+    commit_subject_prefix: "bootstrap-recovery:"
+    issue_trailer_values:
+      - "BOOTSTRAP"
+    required_risk_tier_trailer: "Tier-3"
+    max_uses_per_7d: 2
+    validator_mode: "structural_and_invariant_only"
+    post_bootstrap_ci_required: true
+    fallback_snapshot_path: "harness_policy.last_known_good.yaml"
+
+  # N2, N3, S3, R1, M-A: Logical pools & bridge semantic signature probes
+  model_bridge_policy:
+    alias_registry_path: "~/.hermes/alias_pool.yaml"
+    cross_vendor_min: 2
+    on_single_vendor_available:
+      tier_1_low: "allow_with_log"
+      tier_2_standard: "escalate_to_human_conditional"
+      tier_3_high: "fail_closed"
+    logical_pools:
+      fast_grounded:
+        required_bridge: "primary"
+        allow_failover_to_secondary: false
+        mode: "extract_and_cite_only"
+        forbid_heavy_summarization: true
+        allowed_tasks:
+          - "research"
+          - "search"
+          - "complexity_classification"
+      maker_patch:
+        required_bridge: "primary"
+        allow_failover_to_secondary: true
+        allowed_tiers_for_failover:
+          - "tier_1_low"
+          - "tier_2_standard"
+      reasoning_critique:
+        required_bridge: "primary"
+        allow_failover_to_secondary: false
+        forbid_fast_grounded_models: true
+        required_for_roles:
+          - "red_team"
+          - "blue_team"
+          - "lead_synthesis"
+          - "code_reviewer"
+    health_check:
+      primary:
+        host: "127.0.0.1"
+        port: 8765
+        endpoint: "/healthz"
+        expected_service: "gemini-web-bridge"
+        require_instance_id: true
+      failover:
+        host: "127.0.0.1"
+        port: 8766
+        endpoint: "/registry"
+        expected_service: "aipass-web-bridge"
+        require_instance_id: true
+      timeout_ms: 800
+      retry: 3
+      backoff_ms: 100
+      cache:
+        ttl: "per_deliberation_round"
+        key: "round_id"
+        max_age_seconds: 300
+        invalidate_on:
+          - "round_start"
+          - "bridge_error"
+          - "instance_id_mismatch"
+      on_primary_failure:
+        tier_1_low: "allow_failover_with_log"
+        tier_2_standard: "escalate_to_human"
+        tier_3_high: "fail_closed"
+
+# ==============================================================================
+# WP1: Risk-Adaptive 2-Step Router (Execution Lane -> Mutation Risk Tier)
+# ==============================================================================
+router:
+  precedence: "highest_risk_wins"
+  default_tier: "tier_2_standard"
+  mixed_tier_policy: "highest_risk_wins"
+  mixed_action_intent_lane: "mutation_lane"
+  reclassification_policy:
+    preserve_task_id: true
+    fresh_snapshot: true
+    budget_carry_over: true
+    remaining_budget_formula: "max(0, target_tier_cap - spent_so_far)"
+    allow_auto_upgrade: true
+    require_human_on_downgrade: true
+  tier_override:
+    allowed_actors:
+      - "human_owner"
+      - "system_escalator"
+    forbid_downgrade_without_human: true
+    audit_required: true
+
+  # Zero-mutation execution lane (B2, MF2, M2, Q1, R6)
+  readonly_lane:
+    lane: "readonly_lane"
+    mutation_allowed: false
+    auto_allow: true
+    log_required: true
+    token_cap: 15000
+    applicable_roles:
+      - "reader"
+    intake_baseline:
+      - "action_intent"
+      - "description"
+    default_blast_radius_systems: []
+    on_budget_exceeded: "graceful_stop_partial_summary"
+    on_mutation_attempt: "block_and_reclassify"
+
+  # Mutation Risk Tiers (C1, F1, F4, F5, M1, M8)
+  tiers:
+    tier_1_low:
+      lane: "fast_path"
+      match_paths:
+        - "*.md"
+        - "docs/**"
+        - ".gitignore"
+        - "*.txt"
+        - "docs/fixtures/*.json"
+      intake_requirement: "minimal"
+      default_blast_radius_systems: []
+      plan_gate: "none"
+      multi_agent_allowed: false
+      applicable_roles:
+        - "developer"
+      per_task_total_cap: 30000
+      gates:
+        - "lint_format"
+      hitl_accept: "none"
+      audit_mode: "async"
+
+    tier_2_standard:
+      lane: "standard"
+      match_paths:
+        - "project/**"
+        - "scripts/**"
+        - "tests/**"
+        - "package.json"
+        - "tsconfig.json"
+        - "*.lock"
+        - "pyproject.toml"
+        - "wrangler.toml"
+      intake_requirement: "incremental"
+      incremental_0a_fields:
+        - "scope_clarity"
+        - "timeline"
+        - "budget_resources"
+        - "stakeholders"
+        - "technical_feasibility"
+        - "risk_assessment"
+        - "priority_urgency"
+        - "acceptance_criteria"
+        - "dependencies"
+        - "blast_radius_systems"
+        - "overall_confidence_score"
+      plan_gate: "policy_auto"
+      multi_agent_allowed: true
+      applicable_roles:
+        - "qa_tester"
+        - "developer"
+        - "code_reviewer"
+      per_task_total_cap: 150000
+      gates:
+        - "tdd_gate"
+        - "static_review"
+        - "llm_critic"
+      hitl_accept: "conditional"
+      hitl_conditional_triggers:
+        overall_confidence_score_lt: 0.75
+        blast_radius_systems_len_gte: 3
+        breaker_tripped: true
+        gate_fail_count_gte: 2
+      audit_mode: "sync"
+
+    tier_3_high:
+      lane: "full_gate"
+      match_paths:
+        - "project/core/**"
+        - "scripts/auth*"
+        - "docker/**"
+        - ".githooks/**"
+        - ".github/workflows/**"
+        - "feature_list.json"
+        - "plans/tdd_state.json"
+        - "plans/test_provenance/**"
+        - "alias_pool.yaml"
+        - "harness_policy*.yaml"
+      intake_requirement: "full"
+      plan_gate: "human_required"
+      multi_agent_allowed: true
+      applicable_roles:
+        - "qa_tester"
+        - "developer"
+        - "code_reviewer"
+        - "red_team"
+        - "blue_team"
+        - "lead_synthesis"
+      per_task_total_cap: 250000
+      gates:
+        - "adr_gate"
+        - "premortem_gate"
+        - "tdd_gate"
+        - "static_review"
+        - "cross_vendor_critic"
+        - "e3_decision_gate"
+      hitl_accept: "mandatory_dual_factor"
+      audit_mode: "sync"
+
+# ==============================================================================
+# Factor 0 Intake (Phase 1-2.5) & Phase 4 E3 Decision Gate (F2, F3, F7, MF1)
+# ==============================================================================
+intake:
+  factor_level: "factor_0_pre_execution"
+  action_intent_values:
+    - "readonly"
+    - "mutation"
+    - "mixed"
+  states:
+    - "DRAFT_GRILL_ME"
+    - "AUTO_CHECK_PASSED"
+    - "FRAMING_COMPLETE"
+  human_approve_cli: "--approve-intake --owner"
+  required_dimensions:
+    - "scope_clarity"
+    - "timeline"
+    - "budget_resources"
+    - "stakeholders"
+    - "technical_feasibility"
+    - "risk_assessment"
+    - "priority_urgency"
+    - "acceptance_criteria"
+    - "dependencies"
+  tbd_pattern: '(?i)\b(TBD|TODO|PLACEHOLDER)\b'
+  metadata:
+    blast_radius_systems:
+      type: "list_str"
+      required: true
+    overall_confidence_score:
+      type: "float"
+      min_value: 0.0
+      max_value: 1.0
+      required: true
+
+decision_gate:
+  e3_requirements:
+    rationale:
+      min_length: 20
+      required: true
+    rollback_plan:
+      min_length: 30
+      required: true
+    mitigations_required: true
+    mitigations_min_items: 1
+    length_check:
+      strip_before_count: true
+      apply_to:
+        - "rollback_plan"
+        - "rationale"
+    require_class_level_validation_before_commit: true
+
+# ==============================================================================
+# WP6: Staged Gates, Dependency Graph & Evidence Invalidation
+# ==============================================================================
+gates:
+  default_evidence_policy:
+    content_addressed: true
+    required_fields:
+      - "evidence_id"
+      - "source"
+      - "artifact_sha256"
+      - "policy_version"
+      - "model_version"
+      - "alias_registry_sha256"
+      - "created_at"
+      - "expires_at"
+      - "scope"
+    evidence_validity_ttl_hours: 72
+    invalidate_on:
+      - "file_mutation"
+      - "policy_version_change"
+      - "model_version_change"
+      - "alias_registry_change"
+
+  dependency_graph:
+    lint_format: []
+    adr_gate: []
+    premortem_gate:
+      - "adr_gate"
+    tdd_gate: []
+    static_review:
+      - "tdd_gate"
+    llm_critic:
+      - "static_review"
+    cross_vendor_critic:
+      - "static_review"
+      - "premortem_gate"
+    e3_decision_gate:
+      - "cross_vendor_critic"
+
+  registry:
+    lint_format:
+      mode: "soft"
+      target_mode: "soft"
+      deterministic: true
+      tools:
+        - "ruff"
+        - "markdownlint"
+      applicable_tiers:
+        - "tier_1_low"
+        - "tier_2_standard"
+        - "tier_3_high"
+      volume_cap: 8
+      priority_override:
+        - "CRITICAL"
+        - "SECURITY_HIGH"
+
+    tdd_gate:
+      mode: "observation"
+      target_mode: "hard"
+      deterministic: true
+      tools:
+        - "scripts/tdd_gate.py"
+      applicable_tiers:
+        - "tier_2_standard"
+        - "tier_3_high"
+      promotion_criteria:
+        min_observation_days: 14
+        max_false_positive_rate: 0.10
+        target_mode: "hard"
+        calibrated_in: "v1.1"
+      demotion_criteria:
+        max_false_positive_rate: 0.20
+        min_window_samples: 20
+        evaluation_cadence: "weekly"
+        fallback_mode: "observation"
+
+    static_review:
+      mode: "observation"
+      target_mode: "hard"
+      deterministic: true
+      tools:
+        - "radon"
+        - "bandit"
+      applicable_tiers:
+        - "tier_2_standard"
+        - "tier_3_high"
+      volume_cap: 8
+      severity_weights:
+        CRITICAL: 4
+        SECURITY_HIGH: 4
+        HIGH: 3
+        MEDIUM: 2
+        LOW: 1
+        INFO: 1
+      priority_override:
+        - "CRITICAL"
+        - "SECURITY_HIGH"
+      promotion_criteria:
+        min_observation_days: 14
+        max_false_positive_rate: 0.10
+        target_mode: "hard"
+        calibrated_in: "v1.1"
+      demotion_criteria:
+        max_false_positive_rate: 0.20
+        min_window_samples: 20
+        evaluation_cadence: "weekly"
+        fallback_mode: "observation"
+
+    adr_gate:
+      mode: "hard"
+      target_mode: "hard"
+      deterministic: true
+      tools:
+        - "scripts/tdd_gate.py#verify_adr_prerequisite"
+      applicable_tiers:
+        - "tier_3_high"
+
+    premortem_gate:
+      mode: "hard"
+      target_mode: "hard"
+      deterministic: true
+      tools:
+        - "cross_functional_review.py#premortem_kan_312"
+      applicable_tiers:
+        - "tier_3_high"
+      status_enum:
+        - "PASSED"
+        - "FAILED"
+        - "PENDING"
+        - "NOT_APPLICABLE"
+      required_status_on_applicable_tier: "PASSED"
+      non_applicable_tier_behavior: "pass_bypassed_by_scope"
+      applicable_tier_note: "tier_3_high must return PASSED or FAILED only; NOT_APPLICABLE is treated as error state (BLOCK)"
+
+    llm_critic:
+      mode: "observation"
+      target_mode: "soft"
+      deterministic: false
+      shadow_mode_supported: true
+      blind_review: true
+      cross_vendor_required: true
+      applicable_tiers:
+        - "tier_2_standard"
+      volume_cap: 8
+      promotion_criteria:
+        min_samples: 50
+        min_time_window_days: 14
+        min_model_families_covered: 2
+        max_false_positive_rate: 0.20
+        max_human_override_rate: 0.15
+        max_mode: "soft"
+        target_mode: "soft"
+        calibrated_in: "v1.1"
+      demotion_criteria:
+        max_false_positive_rate: 0.30
+        max_human_override_rate: 0.25
+        min_window_samples: 20
+        evaluation_cadence: "weekly"
+        fallback_mode: "observation"
+
+    cross_vendor_critic:
+      mode: "hard"
+      target_mode: "hard"
+      deterministic: false
+      blind_review: true
+      cross_vendor_required: true
+      min_vendors: 2
+      thai_semantic_probe_required: true
+      applicable_tiers:
+        - "tier_3_high"
+      volume_cap: 8
+
+    e3_decision_gate:
+      mode: "hard"
+      target_mode: "hard"
+      deterministic: true
+      tools:
+        - "scripts/structured_review_hook.py"
+        - "cross_functional_review.py"
+      applicable_tiers:
+        - "tier_3_high"
+
+# ==============================================================================
+# Role Registry & WP5: Error Contract + Circuit Breaker (B4, Q2, S4, S5, M-B)
+# ==============================================================================
+per_role_caps:
+  reader:
+    token_cap: 15000
+    max_retries: 2
+    origin: "v1.1_extension"
+  qa_tester:
+    token_cap: 50000
+    max_retries: 3
+    origin: "legacy"
+  developer:
+    token_cap: 100000
+    max_retries: 3
+    origin: "legacy"
+  code_reviewer:
+    token_cap: 30000
+    max_retries: 2
+    origin: "legacy"
+  red_team:
+    token_cap: 40000
+    max_retries: 2
+    origin: "v1.1_extension"
+  blue_team:
+    token_cap: 40000
+    max_retries: 2
+    origin: "v1.1_extension"
+  lead_synthesis:
+    token_cap: 30000
+    max_retries: 2
+    origin: "v1.1_extension"
+
+error_contract:
+  required_fields:
+    - "code"
+    - "severity"
+    - "category"
+    - "blocking"
+    - "what"
+    - "why"
+    - "how"
+    - "retryable"
+    - "owner"
+    - "evidence_ref"
+    - "budget_spent"
+    - "attempt_no"
+    - "max_attempts"
+  max_errors_per_round: 8
+  error_budget_policy: "reset_per_round_with_task_hard_cap"
+  dedupe_signature_normalization:
+    strip_line_numbers: true
+    strip_timestamps: true
+    strip_memory_addresses: true
+    lowercase: true
+    hash_algorithm: "sha256"
+  schema_error_repair_retries: 1
+  codes:
+    READONLY_BUDGET_EXHAUSTED:
+      severity: "MEDIUM"
+      blocking: true
+      disposition: "return_partial"
+    TASK_BUDGET_EXHAUSTED:
+      severity: "HIGH"
+      blocking: true
+      disposition: "dlq"
+    MAX_RETRIES_EXHAUSTED:
+      severity: "HIGH"
+      blocking: true
+      disposition: "dlq"
+    NO_PROGRESS_DETECTED:
+      severity: "HIGH"
+      blocking: true
+      disposition: "dlq"
+    UNRECOVERABLE_SCHEMA_ERROR:
+      severity: "HIGH"
+      blocking: true
+      disposition: "dlq"
+    SLA_TIMEOUT_FAIL_CLOSED:
+      severity: "CRITICAL"
+      blocking: true
+      disposition: "dlq"
+    HARDLINE_VIOLATION:
+      severity: "CRITICAL"
+      blocking: true
+      disposition: "escalate"
+    RETRIABLE_TOOL_ERROR:
+      severity: "MEDIUM"
+      blocking: false
+      disposition: "retry"
+
+  circuit_breaker:
+    max_retries_by_role:
+      reader: 2
+      qa_tester: 3
+      developer: 3
+      code_reviewer: 2
+      red_team: 2
+      blue_team: 2
+      lead_synthesis: 2
+    effective_cap_formula: "min(role_remaining_cap, task_remaining_budget)"
+    on_task_budget_exhausted: "graceful_termination_partial_artifact_dlq"
+    no_progress_threshold: 2
+    progress_definition:
+      require_any_of:
+        - "new_error_signature"
+        - "new_passing_test_count"
+        - "new_verified_evidence_hash"
+    half_open_recovery:
+      enabled: true
+      cooldown_seconds: 60
+      probe_calls: 1
+    global_breaker_v1_1_mode: "soft_alert_only"
+    dead_letter_queue:
+      path: "plans/dead_letter_escalations.jsonl"
+      triggers:
+        - "breaker_tripped"
+        - "max_retries_exhausted"
+        - "no_progress_detected"
+        - "sla_timeout_fail_closed"
+        - "unrecoverable_schema_error"
+      non_dlq_outcomes:
+        human_reject: "REJECTED"
+        intake_incomplete: "DRAFT_GRILL_ME"
+        readonly_budget_exhausted: "RETURN_PARTIAL"
+      record_schema:
+        - "dlq_id"
+        - "task_id"
+        - "policy_version"
+        - "trigger"
+        - "error_code"
+        - "partial_artifact_ref"
+        - "budget_spent"
+        - "last_evidence_ref"
+        - "created_at"
+
+# ==============================================================================
+# WP7: Human Accept Edge & Solo Owner Anti-Deadlock (Q6, AC-10)
+# ==============================================================================
+human_accept_edge:
+  solo_owner_mode: true
+  primary_owner: "Kim Leng Lim"
+  dual_factor_tier_3:
+    factor_1: "automated_red_team_and_ci_evidence_bundle"
+    factor_2: "human_explicit_risk_acceptance"
+    cooling_off_supported: true
+  conflict_of_interest:
+    forbid_maker_agent_self_approval: true
+    allow_solo_human_owner_when_factor_1_passed: true
+  delegation:
+    enabled: false
+    solo_owner_fallback: "primary_owner_dual_factor"
+  sort_findings_by: "risk * uncertainty * irreversibility"
+  volume_cap_per_pr: 8
+  priority_override:
+    - "CRITICAL"
+    - "SECURITY_HIGH"
+  sla_hours:
+    tier_2_standard: 24
+    tier_3_high: 4
+  reminder_policy:
+    max_reminders: 3
+    backoff_hours:
+      - 2
+      - 6
+      - 12
+  on_sla_timeout:
+    tier_2_standard: "escalate_reminder_then_hold"
+    tier_3_high: "fail_closed"
+  log_decision_as_eval_label: true
+
+# ==============================================================================
+# WP2: Audit & Metrics (Dual-DB Separation: Repo Metrics vs Global Hermes DB)
+# ==============================================================================
+audit:
+  evaluation_trajectory_mandatory: true
+  repo_metrics_sqlite_path: "metrics/ai_sdlc_metrics.db"
+  hermes_telemetry_sqlite_path: "~/.hermes/telemetry/review_gates.db"
+  hermes_telemetry_jsonl_path: "~/.hermes/telemetry/review_gates.jsonl"
+  review_telemetry_module: "~/.hermes/scripts/review_telemetry.py"
+  escalations_jsonl_path: "plans/escalations.jsonl"
+  audit_retention_days: 90
+  replay_mode: "decision_path_deterministic"
+  replay_components:
+    - "policy_version_and_snapshot_hash"
+    - "gate_decision_sequence"
+    - "evidence_refs_and_digests"
+    - "human_decisions"
+    - "breaker_and_cost_events"
+  evidence_digest_snapshot:
+    fields:
+      - "evidence_id"
+      - "artifact_sha256"
+      - "policy_version"
+      - "verdict"
+      - "reason_codes"
+      - "summary"
+    summary_generator: "machine_generated"
+    summary_max_tokens: 200
+    human_note_separate_field: "human_note"
+
+metrics:
+  orchestration_tax_ratio:
+    formula: "verification_and_rework_tokens / generation_tokens"
+    zero_generation_behavior: "null_exclude_from_slo_track_cache_hit_count"
+  tracked_metrics:
+    - "orchestration_tax_ratio"
+    - "false_accept_rate"
+    - "false_reject_rate"
+    - "token_per_accepted_outcome"
+    - "human_escalation_rate"
+    - "cache_hit_count"
+    - "revert_rate_14d"
+  slo:
+    tier_1_low:
+      target_orchestration_tax_ratio: 0.5
+      soft_alert_threshold: 0.5
+      hard_alert_threshold: 1.0
+    tier_2_standard:
+      target_orchestration_tax_ratio: 1.5
+      soft_alert_threshold: 1.5
+      hard_alert_threshold: 2.5
+    tier_3_high:
+      target_orchestration_tax_ratio: 2.0
+      soft_alert_threshold: 2.0
+      hard_alert_threshold: 3.0
+  alert_actions:
+    soft_alert_action: "log_and_notify"
+    hard_alert_action: "escalate_to_human"
+
+# ==============================================================================
+# Reserved v1.2 Extension Blocks (Fail-Closed if enabled: true in v1.1)
+# ==============================================================================
+reserved_v1_2:
+  ownership:
+    enabled: false
+    schema_status: "reserved_v1.2"
+  taint:
+    enabled: false
+    schema_status: "reserved_v1.2"
+  deferred_intents:
+    enabled: false
+    schema_status: "reserved_v1.2"
+  verifier_eval:
+    enabled: false
+    schema_status: "reserved_v1.2"
+  global_breaker:
+    enabled: false
+    schema_status: "reserved_v1.2"

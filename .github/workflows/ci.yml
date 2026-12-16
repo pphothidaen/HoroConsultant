@@ -290,6 +290,10 @@ jobs:
           # jira_label_gate.py is a library module, must stay 100644 (KAN-119)
           chmod -x scripts/jira_label_gate.py
 
+      - name: Run Harness Policy v1.1 Verification Gate (KAN-415)
+        run: |
+          PYTHONPATH=. python -m pytest -v tests/test_harness_policy_v1_1.py
+
       - name: Run Pytest Test Suite
         run: |
           python -m pytest -v -m "not network"
