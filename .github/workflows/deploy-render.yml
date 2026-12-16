@@ -148,6 +148,24 @@ jobs:
               bash scripts/sync-render-secrets.sh || echo "::warning::Secret sync returned non-zero — attempting deploy anyway"
           fi
 
+      - name: Install cosign (M2/M10 provenance)
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: "v2.2.4"
+
+      - name: Verify cosign signature on version.json (M2/M10)
+        env:
+          COSIGN_PUBLIC_KEY: ${{ secrets.COSIGN_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${COSIGN_PUBLIC_KEY:-}" ] && [ -f project/static/version.json.sig ]; then
+            cosign verify-blob --key env://COSIGN_PUBLIC_KEY \
+              --signature project/static/version.json.sig \
+              project/static/version.json
+          else
+            echo "::warning::COSIGN_PUBLIC_KEY or version.json.sig not present — skipping cosign verify-blob"
+          fi
+
       - name: Trigger Render deploy
         id: deploy
         env:
