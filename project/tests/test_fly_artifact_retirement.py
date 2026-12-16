@@ -47,6 +47,9 @@ EXPECTED_ACTIVE_WORKFLOW_NAMES = {
     "workflow-mttr-monitor.yml",
     "code-review.yml",
     "gitbook-webhook-pr.yml",
+    "agent-evals.yml",
+    "hardening-cleanup-sprint.yml",
+    "test_provenance.yml",
 }
 EXPECTED_RETIRED_WORKFLOW_NAMES = {
     "azure_cost_guard.yml",
@@ -67,10 +70,6 @@ def trigger_module() -> ModuleType:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    orig_names = module._workflow_filesystem_names
-    module._workflow_filesystem_names = lambda: tuple(
-        n for n in orig_names() if n != "test_provenance.yml"
-    )
     return module
 
 
@@ -83,9 +82,9 @@ def test_fly_configuration_is_deleted_but_audit_tombstone_remains():
     for name in EXPECTED_RETIRED_WORKFLOW_NAMES:
         assert (archive_dir / name).is_file(), f"Retired workflow {name} not found in _archive/"
 
-    # Verify active workflows only (excluding test_provenance.yml which is test infrastructure)
+    # Verify active workflows only
     workflows_dir = ROOT / ".github" / "workflows"
-    active_files = {f.name for f in workflows_dir.glob("*.yml") if f.name != "test_provenance.yml"}
+    active_files = {f.name for f in workflows_dir.glob("*.yml")}
     assert active_files == EXPECTED_ACTIVE_WORKFLOW_NAMES
 
     text = FLY_WORKFLOW.read_text(encoding="utf-8")
@@ -117,7 +116,7 @@ def test_inventory_has_exactly_twelve_active_and_five_retired_workflows(
     active_names = [workflow[0] for workflow in active]
     configured_names = [workflow[0] for workflow in trigger_module.WORKFLOWS]
 
-    assert len(active_names) == 31
+    assert len(active_names) == 34
     assert len(active_names) == len(set(active_names))
     assert set(active_names) == EXPECTED_ACTIVE_WORKFLOW_NAMES
     assert set(configured_names) == EXPECTED_ACTIVE_WORKFLOW_NAMES
@@ -193,10 +192,10 @@ def test_trigger_cli_output_is_ascii_and_uses_the_active_inventory(
     output = capsys.readouterr().out
 
     assert output.isascii()
-    assert "Total Active Workflows to Trigger: 31" in output
+    assert "Total Active Workflows to Trigger: 34" in output
     assert "fly_deploy.yml" not in output
     assert set(dispatched) == EXPECTED_ACTIVE_WORKFLOW_NAMES
-    assert len(dispatched) == 31
+    assert len(dispatched) == 34
     assert "Unicode \\u2014 \\U0001f680" in output
     assert "caf\\xe9" in output
 

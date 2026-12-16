@@ -73,10 +73,12 @@ def test_developer_role_defaults_to_luna_with_adaptive_escalation() -> None:
     assert generated_json["thinking_effort"].casefold() == source["effort"].casefold()
     assert generated_json["system_prompt"] == source_prompt
 
+    from scripts.prompt_sanitizer import sanitize_for_prompt
+
     generated_toml = tomllib.loads(
         (ROOT / ".codex" / "agents" / "developer.toml").read_text(encoding="utf-8")
     )
-    assert source_prompt in generated_toml["developer_instructions"]
+    assert sanitize_for_prompt(source_prompt) in generated_toml["developer_instructions"]
 
     model_policy = yaml.safe_load(
         (ROOT / ".agents" / "config" / "multiagent_model_policy.yaml").read_text(

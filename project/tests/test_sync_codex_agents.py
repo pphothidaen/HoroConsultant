@@ -43,11 +43,13 @@ def test_sync_generates_valid_codex_toml_from_every_legacy_agent(tmp_path: Path)
     expected_agents = source_agents()
     assert {path.stem for path in output_dir.glob("*.toml")} == set(expected_agents)
 
+    from scripts.prompt_sanitizer import sanitize_for_prompt
+
     for name, source in expected_agents.items():
         generated = tomllib.loads((output_dir / f"{name}.toml").read_text(encoding="utf-8"))
         assert generated["name"] == source["name"]
         assert generated["description"] == source["description"]
-        assert str(source["system_prompt"]) in generated["developer_instructions"]
+        assert sanitize_for_prompt(str(source["system_prompt"])) in generated["developer_instructions"]
 
 
 def test_check_rejects_a_stale_generated_agent_file(tmp_path: Path) -> None:

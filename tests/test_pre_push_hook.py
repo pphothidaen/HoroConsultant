@@ -50,7 +50,7 @@ if _BASH is None:  # pragma: no cover - bash is present on every supported host
     pytest.skip("bash is required to execute the pre-push hook", allow_module_level=True)
 
 # Shell utilities the hook body relies on; linked into restricted-PATH sandboxes.
-HOOK_SHELL_TOOLS = ("git", "grep", "head", "sed", "printf", "sort", "uniq", "cat", "command")
+HOOK_SHELL_TOOLS = ("git", "grep", "head", "sed", "printf", "sort", "uniq", "cat", "command", "wc", "tr")
 
 
 def _link_tools(bindir: Path) -> None:
@@ -85,6 +85,8 @@ class Sandbox:
         shutil.copy2(HOOK_SOURCE, self.hook)
         # Real gate + real gate tests, so the hook exercises production code.
         shutil.copy2(REPO_ROOT / "scripts" / "tdd_gate.py", root / "scripts" / "tdd_gate.py")
+        if (REPO_ROOT / "scripts" / "policy_loader.py").exists():
+            shutil.copy2(REPO_ROOT / "scripts" / "policy_loader.py", root / "scripts" / "policy_loader.py")
         shutil.copy2(REPO_ROOT / "tests" / "test_tdd_gate.py", root / "tests" / "test_tdd_gate.py")
         self._git("init", "-q", "-b", "main")
         self._git("config", "user.email", "kan180@example.invalid")
@@ -270,6 +272,10 @@ def test_gate_finds_pytest_through_the_venv_bin_directory(sandbox: Sandbox) -> N
     linked = 0
     for tool in ("pytest", "py.test"):
         found = SESSION_BIN / tool
+        if not found.exists():
+            which_tool = shutil.which(tool)
+            if which_tool:
+                found = Path(which_tool)
         if found.exists():
             (sandbox.root / ".venv" / "bin" / tool).symlink_to(found)
             linked += 1

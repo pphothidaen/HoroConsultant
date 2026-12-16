@@ -128,7 +128,7 @@ def test_verify_pr_waives_manifest_on_dev_branch(tmp_path: Path, monkeypatch) ->
     # Mock _resolve_commit to return dummy commits
     monkeypatch.setattr(guard, "_resolve_commit", lambda repo, rev: "dummy_" + rev)
     # Mock _changed_paths to simulate material source change with no manifest
-    monkeypatch.setattr(guard, "_changed_paths", lambda repo, base, head, **kw: ["project/core/worker.py"])
+    monkeypatch.setattr(guard, "_changed_paths", lambda repo, base, head, **kw: ["src/uncovered_kan256_dummy.py"])
 
     # 1. On a protected branch (e.g. main) -> must fail with PR_REQUIRES_BASELINE_MANIFEST
     monkeypatch.setattr(guard, "_get_current_branch", lambda repo, branch=None: "main")

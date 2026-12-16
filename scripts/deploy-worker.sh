@@ -151,7 +151,7 @@ run_check_all() {
 }
 
 # Handle rollback mode: deploy-worker.sh rollback [VERSION_ID] ACCOUNT
-if [ "$1" = "rollback" ]; then
+if [ "${1:-}" = "rollback" ]; then
     if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
         echo "[ERROR] rollback requires: rollback [VERSION_ID] ACCOUNT"
         usage

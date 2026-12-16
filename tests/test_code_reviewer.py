@@ -1,10 +1,13 @@
 """Unit tests for code_reviewer.py Layered Review (Phase 2.1)."""
 
+import importlib.util
 import json
 import tempfile
 import os
 import sys
 from pathlib import Path
+
+import pytest
 
 # Add project root to path
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +30,7 @@ class TestLayeredReview:
         if abs_path.exists():
             abs_path.unlink()
 
+    @pytest.mark.skipif(importlib.util.find_spec("radon") is None, reason="radon not installed")
     def test_radon_cc_flags_high_complexity(self):
         """Test that radon detects functions with Cyclomatic Complexity >= 11."""
         rel_path = self._write_temp("""
@@ -57,6 +61,7 @@ def high_cc_func(a, b, c, d, e, f, g, h, i, j, k):  # CC = 12
         finally:
             self._cleanup(rel_path)
 
+    @pytest.mark.skipif(importlib.util.find_spec("bandit") is None, reason="bandit not installed")
     def test_bandit_flags_unsafe_subprocess(self):
         """Test that bandit detects unsafe subprocess with shell=True."""
         rel_path = self._write_temp("""
@@ -78,6 +83,7 @@ def unsafe_cmd(user_input):
         finally:
             self._cleanup(rel_path)
 
+    @pytest.mark.skipif(importlib.util.find_spec("bandit") is None, reason="bandit not installed")
     def test_bandit_flags_unsafe_eval(self):
         """Test that bandit detects unsafe eval()."""
         rel_path = self._write_temp("""
@@ -116,6 +122,7 @@ class CleanClass:
         finally:
             self._cleanup(rel_path)
 
+    @pytest.mark.skipif(importlib.util.find_spec("bandit") is None, reason="bandit not installed")
     def test_bandit_flags_pickle_medium(self):
         """Test that bandit detects unsafe pickle (MEDIUM severity)."""
         rel_path = self._write_temp("""
@@ -136,6 +143,7 @@ def unsafe_pickle(data):
         finally:
             self._cleanup(rel_path)
 
+    @pytest.mark.skipif(importlib.util.find_spec("bandit") is None, reason="bandit not installed")
     def test_enforce_mode_blocks_on_medium(self):
         """Test that enforce mode returns exit_code=1 on MEDIUM/HIGH findings."""
         rel_path = self._write_temp("""
@@ -153,6 +161,7 @@ def unsafe_pickle(data):
         finally:
             self._cleanup(rel_path)
 
+    @pytest.mark.skipif(importlib.util.find_spec("bandit") is None, reason="bandit not installed")
     def test_observation_mode_allows_medium(self):
         """Test that observation mode returns exit_code=0 even with MEDIUM findings."""
         rel_path = self._write_temp("""

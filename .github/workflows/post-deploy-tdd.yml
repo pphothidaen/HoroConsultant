@@ -48,6 +48,14 @@ jobs:
         run: |
           python .github/scripts/auto_create_jira.py --team teamred
 
+      - name: Generate closed-loop intent ticket on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          HORO_GATE_MODE: observation
+        run: |
+          python scripts/auto_intent_generator.py --output ATOMIC_TICKET.md || true
+
       - name: Fail job
         if: failure()
         run: exit 1

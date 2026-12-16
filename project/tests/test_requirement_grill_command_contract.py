@@ -115,7 +115,9 @@ def test_business_analyst_ownership_and_generated_mirrors_are_synchronized() -> 
             encoding="utf-8"
         )
     )
-    assert codex["developer_instructions"].startswith(source_prompt.rstrip())
+    from scripts.prompt_sanitizer import sanitize_for_prompt
+
+    assert codex["developer_instructions"].startswith(sanitize_for_prompt(source_prompt).rstrip())
     assert "$requirement-grill-gate" in codex["developer_instructions"]
 
     skill = (ROOT / ".agents" / "skills" / "requirement-grill-gate" / "SKILL.md")

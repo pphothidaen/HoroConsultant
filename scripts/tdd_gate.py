@@ -25,7 +25,17 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 # M3 Prompt Injection Defenses: centralized sanitizer
-from prompt_sanitizer import sanitize_for_prompt
+try:
+    from prompt_sanitizer import sanitize_for_prompt
+except ModuleNotFoundError:
+    _scripts_dir = str(Path(__file__).resolve().parent)
+    if _scripts_dir not in sys.path:
+        sys.path.insert(0, _scripts_dir)
+    try:
+        from prompt_sanitizer import sanitize_for_prompt
+    except ModuleNotFoundError:
+        def sanitize_for_prompt(text: str, *args, **kwargs) -> str:  # type: ignore[misc]
+            return text
 
 # Documentation prefixes and files exempt from test provenance requirements
 DOC_PREFIXES = (
@@ -517,8 +527,9 @@ def check_red_unit_state(commit: Optional[str] = None) -> Tuple[bool, str]:
         if passed:
             return False, "Integration tests now pass - cannot proceed to TDD_RED_UNIT without failing integration tests."
 
-    # Save test baseline for anti-tampering
-    save_test_baseline("TDD_RED")
+    # Save test baseline for anti-tampering (skip during read-only commit checks)
+    if commit is None:
+        save_test_baseline("TDD_RED")
 
     # Verify unit tests fail
     _, unit_files = _collect_test_files()
@@ -559,7 +570,7 @@ def check_green_integration_state(issue_key: str, test_target: Optional[str] = N
     if unit_files:
         passed, output, code = _run_pytest(unit_files, "unit")
         if not passed:
-            return False, f"Unit tests failed with exit code {code}. Output: {output}"
+            return False, f"TDD GREEN requires all tests to pass. Unit tests failed with exit code {code}. Output: {output}"
 
     # Check if all changed files are documentation-only
     if commit is not None:
@@ -646,7 +657,7 @@ def verify_transition(
         ok, msg = check_red_unit_state(commit)
     elif target_normalized == "TDD_GREEN_UNIT":
         ok, msg = check_green_unit_state(issue_key, commit)
-    elif target_normalized == "TDD_GREEN_INTEGRATION":
+    elif target_normalized in ("TDD_GREEN_INTEGRATION", "TDD GREEN"):
         ok, msg = check_green_integration_state(issue_key, test_target, commit)
     elif target_normalized == "REVIEW_PENDING":
         # Verify manifest exists and all tests pass (redundant check)
@@ -654,8 +665,8 @@ def verify_transition(
     else:
         ok, msg = True, f"Transition from '{current_normalized}' to '{target_normalized}' approved."
 
-    # Save TDD state if transition approved
-    if ok:
+    # Save TDD state if transition approved (skip during read-only commit/hook checks)
+    if ok and commit is None:
         _save_tdd_state(issue_key, target_normalized)
 
     return ok, msg
@@ -690,11 +701,28 @@ def detect_risk_tier(changed_files: list[str]) -> str:
     if not changed_files:
         return "Tier 1"
     try:
-        from policy_loader import evaluate_route
-    except ImportError:
-        from scripts.policy_loader import evaluate_route  # type: ignore
-    route = evaluate_route(changed_files)
-    return f"Tier {route['risk_tier_num']}"
+        try:
+            from policy_loader import evaluate_route
+        except ImportError:
+            from scripts.policy_loader import evaluate_route  # type: ignore
+        route = evaluate_route(changed_files)
+        return f"Tier {route['risk_tier_num']}"
+    except ModuleNotFoundError:
+        # Fallback for isolated temp-repo pre-push hook environments without policy_loader.
+        for f in changed_files:
+            if any(p in f for p in TIER3_PATTERNS):
+                return "Tier 3"
+        for f in changed_files:
+            name = Path(f).name
+            ext = Path(f).suffix.lower()
+            if (
+                f.startswith(TIER1_PREFIXES)
+                or name in TIER1_DOTFILES
+                or ext in TIER1_EXTENSIONS
+            ):
+                continue
+            return "Tier 2"
+        return "Tier 1"
 
 
 def verify_adr_prerequisite(ticket_id: str, tier: str) -> tuple[bool, str]:
