@@ -24,25 +24,28 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-DB_PATH = Path("metrics/ai_sdlc_metrics.db")
-JSONL_PATH = Path("metrics/ai_sdlc_metrics.jsonl")
+DB_PATH = Path(os.environ.get("AI_SDLC_METRICS_DB", "metrics/ai_sdlc_metrics.db"))
+JSONL_PATH = Path(os.environ.get("AI_SDLC_METRICS_JSONL", "metrics/ai_sdlc_metrics.jsonl"))
 
 # Ensure metrics directory exists
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 JSONL_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
-def get_db() -> sqlite3.Connection:
+def get_db(db_path: Optional[Path] = None) -> sqlite3.Connection:
     """Get database connection with WAL mode for concurrency."""
-    conn = sqlite3.connect(DB_PATH)
+    path = Path(db_path) if db_path is not None else DB_PATH
+    conn = sqlite3.connect(path)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 
-def init_db() -> None:
+def init_db(db_path: Optional[Path] = None) -> None:
     """Initialize SQLite schema."""
-    conn = get_db()
+    path = Path(db_path) if db_path is not None else DB_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = get_db(path)
     cur = conn.cursor()
 
     # Task telemetry table
@@ -290,9 +293,8 @@ def record_post_deploy_escape(
     write_jsonl({"type": "post_deploy_escape", **record})
 
 
-def query_cost_per_ticket(ticket_id: str) -> dict:
-    """Calculate Cost per Attempt / Completed Ticket."""
-    conn = get_db()
+def query_cost_per_ticket(ticket_id: str, conn: sqlite3.Connection) -> dict:
+    """Calculate cost per ticket/attempt."""
     cur = conn.cursor()
     cur.execute("""
         SELECT
@@ -305,7 +307,6 @@ def query_cost_per_ticket(ticket_id: str) -> dict:
         WHERE ticket_id = ?
     """, (ticket_id,))
     row = cur.fetchone()
-    conn.close()
 
     if row and row[0]:
         return {
@@ -319,9 +320,8 @@ def query_cost_per_ticket(ticket_id: str) -> dict:
     return {"ticket_id": ticket_id, "attempts": 0}
 
 
-def query_verification_tax(ticket_id: str) -> dict:
+def query_verification_tax(ticket_id: str, conn: sqlite3.Connection) -> dict:
     """Calculate Verification Tax (human review time)."""
-    conn = get_db()
     cur = conn.cursor()
     # Gate events where human had to intervene (OVERRIDE or FAIL in enforce mode)
     cur.execute("""
@@ -333,7 +333,6 @@ def query_verification_tax(ticket_id: str) -> dict:
         WHERE ticket_id = ?
     """, (ticket_id,))
     row = cur.fetchone()
-    conn.close()
 
     if row:
         return {
@@ -345,9 +344,8 @@ def query_verification_tax(ticket_id: str) -> dict:
     return {"ticket_id": ticket_id, "total_gate_events": 0}
 
 
-def query_signal_to_noise(ticket_id: str) -> dict:
+def query_signal_to_noise(ticket_id: str, conn: sqlite3.Connection) -> dict:
     """Calculate Signal-to-Noise Ratio of AI Reviewer."""
-    conn = get_db()
     cur = conn.cursor()
     cur.execute("""
         SELECT
@@ -359,7 +357,6 @@ def query_signal_to_noise(ticket_id: str) -> dict:
         WHERE ticket_id = ?
     """, (ticket_id,))
     row = cur.fetchone()
-    conn.close()
 
     if row and row[0]:
         tp = row[1] or 0
@@ -375,9 +372,8 @@ def query_signal_to_noise(ticket_id: str) -> dict:
     return {"ticket_id": ticket_id, "total_findings": 0}
 
 
-def query_escape_rate(ticket_id: str) -> dict:
+def query_escape_rate(ticket_id: str, conn: sqlite3.Connection) -> dict:
     """Calculate Post-Deploy Escape Rate."""
-    conn = get_db()
     cur = conn.cursor()
     cur.execute("""
         SELECT
@@ -388,7 +384,6 @@ def query_escape_rate(ticket_id: str) -> dict:
         WHERE ticket_id = ?
     """, (ticket_id,))
     row = cur.fetchone()
-    conn.close()
 
     if row:
         return {
@@ -400,32 +395,265 @@ def query_escape_rate(ticket_id: str) -> dict:
     return {"ticket_id": ticket_id, "total_escapes": 0}
 
 
-def generate_report(ticket_id: Optional[str] = None) -> dict:
-    """Generate AI-SDLC metrics report for a ticket or all tickets."""
-    conn = get_db()
+def _parse_timestamp(value: str) -> datetime:
+    """Parse an ISO-8601 timestamp, tolerating a trailing Z."""
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def _observation_days(start: Optional[str], end: Optional[str]) -> float:
+    if not start or not end:
+        return 0.0
+    delta = _parse_timestamp(end) - _parse_timestamp(start)
+    return max(0.0, delta.total_seconds() / 86400.0)
+
+
+def query_gate_calibration(
+    conn: sqlite3.Connection,
+    gate_family: str,
+    ticket_id: Optional[str] = None,
+) -> dict:
+    """Aggregate promotion-criteria data for tdd_gate or static_review.
+
+    The repo gate_events schema records gate_name, false_positive_flag and
+    override_by; llm_critic model-family coverage is not present here and is
+    supplied separately by ``query_llm_critic_calibration``.
+    """
+    prefixes = {
+        "tdd_gate": "tdd_gate%",
+        "static_review": "code_reviewer%",
+    }
+    if gate_family not in prefixes:
+        raise ValueError(f"unsupported gate_family: {gate_family}")
+
+    where = ["gate_name LIKE ?"]
+    params: list[object] = [prefixes[gate_family]]
+    if ticket_id is not None:
+        where.append("ticket_id = ?")
+        params.append(ticket_id)
+
     cur = conn.cursor()
+    cur.execute(
+        f"""
+        SELECT
+            COUNT(*),
+            MIN(timestamp),
+            MAX(timestamp),
+            COALESCE(SUM(false_positive_flag), 0),
+            COALESCE(SUM(CASE WHEN override_by IS NOT NULL AND trim(override_by) <> '' THEN 1 ELSE 0 END), 0)
+        FROM gate_events
+        WHERE {' AND '.join(where)}
+        """,
+        params,
+    )
+    samples, first_ts, last_ts, fp_count, override_count = cur.fetchone()
+    samples = int(samples or 0)
+    fp_count = int(fp_count or 0)
+    override_count = int(override_count or 0)
+    days = _observation_days(first_ts, last_ts)
+    fp_rate = (fp_count / samples) if samples else None
+    override_rate = (override_count / samples) if samples else None
 
-    if ticket_id:
-        where = "WHERE ticket_id = ?"
-        params = (ticket_id,)
+    return {
+        "gate_family": gate_family,
+        "gate_name_prefix": prefixes[gate_family],
+        "samples": samples,
+        "observation_days": round(days, 6),
+        "false_positive_rate": round(fp_rate, 6) if fp_rate is not None else None,
+        "human_override_rate": round(override_rate, 6) if override_rate is not None else None,
+        "target_mode": "hard",
+        "promotion_criteria": {
+            "min_observation_days": 14,
+            "max_false_positive_rate": 0.10,
+            "target_mode": "hard",
+        },
+        "demotion_criteria": {
+            "max_false_positive_rate": 0.20,
+            "min_window_samples": 20,
+            "fallback_mode": "observation",
+        },
+        "meets_promotion_criteria": bool(
+            samples > 0
+            and days >= 14
+            and fp_rate is not None
+            and fp_rate <= 0.10
+        ),
+    }
+
+
+def _llm_critic_meets(metrics: dict) -> bool:
+    """Promotion criteria from harness_policy.v1.1.yaml llm_critic."""
+    fp = metrics.get("false_positive_rate")
+    override = metrics.get("human_override_rate")
+    return bool(
+        int(metrics.get("samples", 0)) >= 50
+        and float(metrics.get("observation_days", 0.0)) >= 14
+        and int(metrics.get("model_families_covered", 0)) >= 2
+        and fp is not None
+        and float(fp) <= 0.20
+        and override is not None
+        and float(override) <= 0.15
+        and metrics.get("target_mode") == "soft"
+        and metrics.get("max_mode", "soft") == "soft"
+    )
+
+
+def _llm_critic_demotion(metrics: dict) -> dict:
+    """Weekly hysteresis demotion guard from the governance checklist."""
+    samples = int(metrics.get("samples", 0))
+    fp = metrics.get("false_positive_rate")
+    override = metrics.get("human_override_rate")
+    triggered = bool(
+        samples >= 20
+        and (
+            (fp is not None and float(fp) > 0.30)
+            or (override is not None and float(override) > 0.25)
+        )
+    )
+    return {
+        "triggered": triggered,
+        "min_window_samples": 20,
+        "max_false_positive_rate": 0.30,
+        "max_human_override_rate": 0.25,
+        "fallback_mode": "observation",
+    }
+
+
+def query_llm_critic_calibration(metrics: Optional[dict] = None) -> dict:
+    """Return llm_critic promotion data.
+
+    llm_critic samples/model families live in the global Hermes telemetry, not
+    in the repo metrics DB. The default is an explicitly unavailable block so
+    a missing source can never be mistaken for a passing sample count.
+    """
+    base = {
+        "available": False,
+        "samples": 0,
+        "observation_days": 0.0,
+        "model_families_covered": 0,
+        "false_positive_rate": None,
+        "human_override_rate": None,
+        "target_mode": "soft",
+        "max_mode": "soft",
+        "data_source": "global_hermes_telemetry",
+    }
+    if metrics is not None:
+        base.update(metrics)
+        base["available"] = True
+    base["target_mode"] = "soft"
+    base["max_mode"] = "soft"
+    base["promotion_criteria"] = {
+        "min_samples": 50,
+        "min_time_window_days": 14,
+        "min_model_families_covered": 2,
+        "max_false_positive_rate": 0.20,
+        "max_human_override_rate": 0.15,
+        "max_mode": "soft",
+        "target_mode": "soft",
+    }
+    demotion = _llm_critic_demotion(base)
+    base["demotion_guard"] = demotion
+    base["meets_promotion_criteria"] = bool(
+        _llm_critic_meets(base) and not demotion["triggered"]
+    )
+    return base
+
+
+def evaluate_calibration(
+    tdd_gate: dict,
+    static_review: dict,
+    llm_critic: dict,
+) -> dict:
+    """Combine gate-family metrics into one recommendation-only decision.
+
+    This function never mutates HORO_GATE_MODE. It returns a recommendation for
+    a human; ``propose_human_enforce`` covers tdd_gate/static_review, while
+    llm_critic is capped at ``soft``.
+    """
+    tdd = dict(tdd_gate)
+    static = dict(static_review)
+    llm = dict(llm_critic)
+
+    tdd["target_mode"] = "hard"
+    static["target_mode"] = "hard"
+    llm["target_mode"] = "soft"
+    llm["max_mode"] = "soft"
+    llm.setdefault(
+        "demotion_guard",
+        {
+            "triggered": False,
+            "min_window_samples": 20,
+            "max_false_positive_rate": 0.30,
+            "max_human_override_rate": 0.25,
+            "fallback_mode": "observation",
+        },
+    )
+    llm["meets_promotion_criteria"] = bool(
+        llm.get("meets_promotion_criteria")
+        and not llm["demotion_guard"].get("triggered", False)
+    )
+
+    gate_ok = bool(
+        tdd.get("meets_promotion_criteria") and static.get("meets_promotion_criteria")
+    )
+    llm_ok = bool(llm.get("meets_promotion_criteria"))
+
+    if llm["demotion_guard"].get("triggered", False):
+        recommendation = "hold_observation"
+    elif llm_ok:
+        recommendation = "llm_critic_soft_max"
+    elif gate_ok:
+        recommendation = "propose_human_enforce"
     else:
-        where = ""
-        params = ()
+        recommendation = "hold_observation"
 
-    cur.execute(f"SELECT DISTINCT ticket_id FROM task_telemetry {where}", params)
-    tickets = [row[0] for row in cur.fetchall()]
-    conn.close()
+    return {
+        "criteria_source": "docs/governance/shadow_observation_and_cutover_checklist.md",
+        "tdd_gate": tdd,
+        "static_review": static,
+        "llm_critic": llm,
+        "recommendation": recommendation,
+        "auto_gate_mode_change": False,
+    }
 
-    report = {}
-    for tid in tickets:
-        report[tid] = {
-            "cost_per_ticket": query_cost_per_ticket(tid),
-            "verification_tax": query_verification_tax(tid),
-            "signal_to_noise": query_signal_to_noise(tid),
-            "escape_rate": query_escape_rate(tid),
-        }
 
-    return report
+def generate_report(
+    ticket_id: Optional[str] = None,
+    db_path: Optional[Path] = None,
+    llm_critic_metrics: Optional[dict] = None,
+) -> dict:
+    """Generate AI-SDLC metrics report for a ticket or all tickets."""
+    conn = get_db(db_path)
+    try:
+        cur = conn.cursor()
+
+        if ticket_id:
+            where = "WHERE ticket_id = ?"
+            params = (ticket_id,)
+        else:
+            where = ""
+            params = ()
+
+        cur.execute(f"SELECT DISTINCT ticket_id FROM task_telemetry {where}", params)
+        tickets = [row[0] for row in cur.fetchall()]
+
+        report = {}
+        for tid in tickets:
+            report[tid] = {
+                "cost_per_ticket": query_cost_per_ticket(tid, conn),
+                "verification_tax": query_verification_tax(tid, conn),
+                "signal_to_noise": query_signal_to_noise(tid, conn),
+                "escape_rate": query_escape_rate(tid, conn),
+            }
+
+        tdd_gate = query_gate_calibration(conn, "tdd_gate")
+        static_review = query_gate_calibration(conn, "static_review")
+        llm_critic = query_llm_critic_calibration(llm_critic_metrics)
+        report["calibration"] = evaluate_calibration(
+            tdd_gate, static_review, llm_critic
+        )
+        return report
+    finally:
+        conn.close()
 
 
 def export_for_grafana() -> dict:
@@ -501,6 +729,8 @@ def main() -> int:
     p_report = subparsers.add_parser("report", help="Generate metrics report")
     p_report.add_argument("--ticket-id")
     p_report.add_argument("--json", action="store_true")
+    p_report.add_argument("--db", type=Path, default=None,
+                          help="Optional SQLite DB path (default: metrics/ai_sdlc_metrics.db)")
 
     # export
     subparsers.add_parser("export", help="Export all data for Grafana/OTLP")
@@ -574,7 +804,14 @@ def main() -> int:
         return 0
 
     if args.command == "report":
-        report = generate_report(args.ticket_id)
+        if args.db is not None:
+            if not Path(args.db).exists():
+                init_db(args.db)
+            report = generate_report(args.ticket_id, db_path=args.db)
+        else:
+            if not DB_PATH.exists():
+                init_db()
+            report = generate_report(args.ticket_id)
         if args.json:
             print(json.dumps(report, indent=2, ensure_ascii=False))
         else:
