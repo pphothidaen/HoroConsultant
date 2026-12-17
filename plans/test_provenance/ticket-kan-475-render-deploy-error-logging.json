@@ -1,0 +1,34 @@
+{
+  "schema_version": "test-provenance-v1",
+  "ticket_id": "TICKET-KAN-475",
+  "sequence": 1,
+  "provenance_status": "VERIFIED",
+  "baseline_parent": "f99cbc52d5f7e0d2dd5e3c18fc8ade9a1eb4a2ed",
+  "test_files": [
+    {
+      "path": "tests/test_deploy_render_workflow.py",
+      "sha256": "55fa367213afb348582ec28f11b80bb1d54b3f2091375eebda2a11a058320ff0"
+    }
+  ],
+  "red_tests": [
+    {
+      "command": [
+        "/Users/kimlenglim/Project/HoroConsultant/.venv/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_deploy_render_workflow.py"
+      ],
+      "expected_exit": 1,
+      "failure_fingerprint": "pre-fix deploy-render.yml lacked %{http_code} and Render deploy trigger failed error message"
+    }
+  ],
+  "allowed_source_paths": [
+    ".github/workflows/deploy-render.yml"
+  ],
+  "test_owner_role": "qa_tester",
+  "reviewer_role": "code_reviewer",
+  "supersedes": null,
+  "correction_reason": null,
+  "rationale": "Capture HTTP status and response body in deploy-render.yml when Render deploy trigger fails."
+}
