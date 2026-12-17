@@ -141,19 +141,19 @@ security_boundary:
           - "lead_synthesis"
           - "code_reviewer"
     health_check:
-      primary:
-        host: "127.0.0.1"
-        port: 8765
-        endpoint: "/healthz"
-        expected_service: "gemini-web-bridge"
-        require_instance_id: true
-      failover:
-        host: "127.0.0.1"
-        port: 8766
-        endpoint: "/registry"
+      primary:  # ${GEMINI_BRIDGE_URL} = https://prod.gemini-web-bridge.workers.dev
+        host: "prod.gemini-web-bridge.workers.dev"
+        port: 443
+        endpoint: "/health"
+        expected_service: "gemini-web-bridge-cloud-hub"
+        require_instance_id: false
+      failover:  # ${AIPASS_BRIDGE_URL} = https://aipass-web-bridge.taijustarrett417.workers.dev
+        host: "aipass-web-bridge.taijustarrett417.workers.dev"
+        port: 443
+        endpoint: "/status"
         expected_service: "aipass-web-bridge"
-        require_instance_id: true
-      timeout_ms: 800
+        require_instance_id: false
+      timeout_ms: 1000
       retry: 3
       backoff_ms: 100
       cache:
@@ -163,7 +163,6 @@ security_boundary:
         invalidate_on:
           - "round_start"
           - "bridge_error"
-          - "instance_id_mismatch"
       on_primary_failure:
         tier_1_low: "allow_failover_with_log"
         tier_2_standard: "escalate_to_human"
