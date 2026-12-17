@@ -48,6 +48,11 @@ jobs:
       RENDER_BACKEND_URL: ${{ secrets.RENDER_BACKEND_URL || 'https://horoconsultant-core-backend.onrender.com' }}
       DEPLOY_HMAC_SECRET: ${{ secrets.DEPLOY_HMAC_SECRET }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
       - name: Verify workflow_run HMAC / dispatch token (M5)
         id: hmac-verify
         run: |
@@ -203,6 +208,14 @@ jobs:
           http_code=$(printf '%s' "$response" | tail -n1)
           body=$(printf '%s' "$response" | sed '$d')
           deploy_id=$(printf '%s' "$body" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('id','') if isinstance(d,dict) else '')" 2>/dev/null || true)
+          if [ "$http_code" = "400" ] && printf '%s' "$body" | grep -qi "cannot deploy suspended service"; then
+            service_name="${{ steps.diagnostics.outputs.service_name || 'horoconsultant-core-backend' }}"
+            echo "::error::Render deploy rejected: service is suspended (HTTP 400 cannot deploy suspended service)."
+            echo "Action: open the Render Dashboard (https://dashboard.render.com/) and resume/un-suspend service '${service_name}', then re-dispatch this workflow."
+            printf '%s' "$body" | head -c 600; echo
+            exit 1
+          fi
+
           if [[ ! "$http_code" =~ ^2[0-9]{2}$ ]] || [ -z "$deploy_id" ]; then
             echo "::error::Render deploy trigger failed (HTTP ${http_code}). Response:"
             printf '%s' "$body" | head -c 600; echo
