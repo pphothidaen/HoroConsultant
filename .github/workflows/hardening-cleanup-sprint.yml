@@ -42,7 +42,30 @@ jobs:
 
       - name: Generate Hardening/Cleanup Sprint Report
         run: |
-          python3 -c '\nimport json\n\nwith open("code_review_report.json") as f:\n    report = json.load(f)\n\nsummary = report.get("overall_status", "UNKNOWN")\nfindings = report.get("secret_scan", {}).get("secret_leaks_found", 0)\nstop_conditions = report.get("stop_conditions", [])\n\nwith open("HARDENING_CLEANUP_SPRINT_REPORT.md", "w") as out:\n    out.write("# Hardening/Cleanup Sprint Report\\n\\n")\n    out.write(f"- **Overall Status**: {summary}\\n")\n    out.write(f"- **Secret Leaks Found**: {findings}\\n")\n    out.write(f"- **Stop Conditions**: {len(stop_conditions)}\\n")\n    if stop_conditions:\n        out.write("\\n**Stop Conditions Detail**:\\n")\n        for sc in stop_conditions:\n            out.write(f"- {sc}\\n")\n    out.write("\\n---\\n\\nGenerated on: ") + __import__("datetime").datetime.now().isoformat() + "\\n")\n'
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+
+          with open("code_review_report.json") as f:
+              report = json.load(f)
+
+          summary = report.get("overall_status", "UNKNOWN")
+          findings = report.get("secret_scan", {}).get("secret_leaks_found", 0)
+          stop_conditions = report.get("stop_conditions", [])
+
+          with open("HARDENING_CLEANUP_SPRINT_REPORT.md", "w") as out:
+              out.write("# Hardening/Cleanup Sprint Report\n\n")
+              out.write(f"- **Overall Status**: {summary}\n")
+              out.write(f"- **Secret Leaks Found**: {findings}\n")
+              out.write(f"- **Stop Conditions**: {len(stop_conditions)}\n")
+              if stop_conditions:
+                  out.write("\n**Stop Conditions Detail**:\n")
+                  for sc in stop_conditions:
+                      out.write(f"- {sc}\n")
+              out.write("\n---\n\nGenerated on: ")
+              out.write(datetime.now(timezone.utc).isoformat())
+              out.write("\n")
+          PY
 
       - name: Create GitHub Issue with Findings
         uses: peter-evans/create-issue-from-file@fca9117c27cdc29c6c4db3b86c48e4115a786710 # v6.0.0
