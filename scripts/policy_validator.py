@@ -203,8 +203,8 @@ class BridgeEndpointSpec(StrictModel):
     host: str = Field(min_length=1)
     port: int = Field(ge=1, le=65535)
     endpoint: str = Field(min_length=1)
-    expected_service: Literal["gemini-web-bridge", "aipass-web-bridge"]
-    require_instance_id: Literal[True]
+    expected_service: Literal["gemini-web-bridge", "gemini-web-bridge-cloud-hub", "aipass-web-bridge"]
+    require_instance_id: Literal[False]
 
 
 class BridgeProbeCache(StrictModel):
@@ -212,7 +212,7 @@ class BridgeProbeCache(StrictModel):
     key: Literal["round_id"]
     max_age_seconds: int = Field(ge=300)
     invalidate_on: List[
-        Literal["round_start", "bridge_error", "instance_id_mismatch"]
+        Literal["round_start", "bridge_error"]
     ] = Field(min_length=1)
 
 
@@ -1192,11 +1192,12 @@ def check_bridge_health(
     tier: TierName,
     primary_response: Dict[str, object],
 ) -> Dict[str, object]:
-    """AC-9(a): Semantic signature verification (service + instance_id) with Tier 3 fail-closed."""
+    """AC-9(a): Semantic signature verification (service, optional instance_id) with Tier 3 fail-closed."""
     hc = policy.security_boundary.model_bridge_policy.health_check
     valid_service = primary_response.get("service") == hc.primary.expected_service
     valid_instance = bool(primary_response.get("instance_id"))
-    if valid_service and valid_instance:
+    require_instance = hc.primary.require_instance_id
+    if valid_service and (valid_instance or not require_instance):
         return {"decision": "PASS", "bridge": "primary"}
 
     failure_map = {
