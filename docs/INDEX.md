@@ -46,6 +46,7 @@
 | File | Path |
 |------|------|
 | `0001-template.md` | `adr/0001-template.md` |
+| `ADR-014-harness-policy-v1.1-strangler-rollout.md` | `adr/ADR-014-harness-policy-v1.1-strangler-rollout.md` |
 
 ### `api-guide/`
 
@@ -140,4 +141,13 @@
 | File | Path |
 |------|------|
 | `MULTIAGENT_PROMPT_COMMAND.md` | `templates/MULTIAGENT_PROMPT_COMMAND.md` |
+
+### `governance/`
+
+| File | Path |
+|------|------|
+| `AC-9_parity.md` | `governance/AC-9_parity.md` |
+| `Ticket1_jira_sha_bind_spec.md` | `governance/Ticket1_jira_sha_bind_spec.md` |
+| `assumptions.v1.1.md` | `governance/assumptions.v1.1.md` |
+| `shadow_observation_and_cutover_checklist.md` | `governance/shadow_observation_and_cutover_checklist.md` |
 
