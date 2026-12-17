@@ -1,0 +1,32 @@
+{
+  "schema_version": "test-provenance-v1",
+  "ticket_id": "TICKET-KAN-472",
+  "sequence": 1,
+  "provenance_status": "VERIFIED",
+  "baseline_parent": "13b78e7c62c03d906309be713103291d8067bdd9",
+  "test_files": [
+    {
+      "path": "tests/test_harness_policy_v1_1.py",
+      "sha256": "c64283732ebf8a7e29e2e8ef505ab8f6ef4d68cedc9800d29623d512585333ea"
+    }
+  ],
+  "red_tests": [
+    {
+      "command": [
+        "/Users/kimlenglim/Project/HoroConsultant/.venv/bin/python",
+        "-c",
+        "import sys,yaml; sys.path.insert(0,'scripts'); from policy_validator import HarnessPolicy; p=HarnessPolicy.model_validate(yaml.safe_load(open('harness_policy.v1.1.yaml'))); sys.exit(0 if p.security_boundary.model_bridge_policy.health_check.primary.require_instance_id is False else 1)"
+      ],
+      "expected_exit": 1,
+      "failure_fingerprint": "pre-fix policy required instance_id, so the service-only probe exited 1"
+    }
+  ],
+  "allowed_source_paths": [
+    "scripts/policy_validator.py"
+  ],
+  "test_owner_role": "qa_tester",
+  "reviewer_role": "code_reviewer",
+  "supersedes": null,
+  "correction_reason": null,
+  "rationale": "Freeze the service-only bridge signature test for Production Workers per ADR-007."
+}

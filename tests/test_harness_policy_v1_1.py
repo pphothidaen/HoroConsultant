@@ -323,19 +323,28 @@ def test_ac9_01_bridge_semantic_probe_fail_closed_tier3(policy: HarnessPolicy) -
     assert bad_service["decision"] == "fail_closed"
     assert bad_service["auto_failover_to_aipass"] is False
 
+    # Production Workers return `service` but NOT `instance_id`; semantic signature is service-only
     missing_instance = check_bridge_health(
         policy,
         tier="tier_3_high",
-        primary_response={"service": "gemini-web-bridge"},
+        primary_response={"service": "gemini-web-bridge-cloud-hub"},
     )
-    assert missing_instance["decision"] == "fail_closed"
+    assert missing_instance["decision"] == "PASS"
 
     healthy = check_bridge_health(
         policy,
         tier="tier_3_high",
-        primary_response={"service": "gemini-web-bridge", "instance_id": "gwb-01"},
+        primary_response={"service": "gemini-web-bridge-cloud-hub", "instance_id": "gwb-01"},
     )
     assert healthy["decision"] == "PASS"
+
+    # Legacy service name must fail closed (not the Production Worker)
+    stale_service = check_bridge_health(
+        policy,
+        tier="tier_3_high",
+        primary_response={"service": "gemini-web-bridge"},
+    )
+    assert stale_service["decision"] == "fail_closed"
 
 
 def test_ac9_02_premortem_gate_tier3_blocks_non_passed_including_not_applicable(
