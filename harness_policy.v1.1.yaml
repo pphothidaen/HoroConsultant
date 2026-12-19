@@ -350,6 +350,31 @@ decision_gate:
       required: true
     mitigations_required: true
     mitigations_min_items: 1
+    # E3 completeness floors (mirrors structured_review_hook — SEMANTIC, fail-closed):
+    #   constraints: >=2 distinct THEMES, synonym-aware (memory/token-leak/security/performance
+    #   map to technical/compliance/latency/cost — not just the 4 base words).
+    constraints_min_categories: 2          # of latency/cost/compliance/technical + synonyms
+    criteria_min_weight_markers: 2          # of %/weight/vs/versus/latency/cost/maintainability + trade-off dims (risk/defense/implementability/performance/trade-off)
+    risks_min_items: 3                     # each with 'mitigation' or 'accepted risk'
+    # Red Team probe: SEMANTIC evidence (Thai template OR legitimate edge-case/vuln indicator).
+    # Exact verbatim phrase no longer required (would block legitimate English fixtures).
+    red_team_probe_required: true
+    red_team_probe_indicators:
+      - "edge case"
+      - "ช่องโหว่"
+      - "vulnerab"
+      - "race condition"
+      - "attack surface"
+      - "failure mode"
+      - "boundary condition"
+      - "threat"
+      - "adversarial"
+      - "exploit"
+      - "bypass"
+    # E3 gate pass artifact must carry verification metadata + evidence (#4).
+    gate_pass_artifact:
+      verification_mode_required: true
+      evidence_refs_required: true
     length_check:
       strip_before_count: true
       apply_to:
