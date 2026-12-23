@@ -48,6 +48,15 @@ Any tracked, staged, untracked, submodule, branch, or SHA mismatch is
 - [x] Approved manifest binds `packaging_commit` to the exact candidate SHA,
   `branch` to `main`, the canonical Space ID, and `sdk` to `docker`.
 - [x] Manifest digest is unchanged immediately before publication.
+- [ ] External release cross-check (only when GitHub artifacts are published): fetch
+  the release page with Exa `web_fetch_exa`; compare tag, build SHA, and artifact
+  SHA256 with local git/artifact hashes. If no release object exists
+  (`CRAWL_NOT_FOUND`), record "no release object" and use `CHANGELOG.md` + git tag
+  instead. Exa is corroboration only; committed metadata remains authoritative.
+
+  Observation mode (S2): record the cross-check; do **not** block release until the
+  S5 enforcement slice is approved (ADR + owner sign-off) and its exit metrics are met.
+  Committed metadata remains authoritative throughout.
 
 `release_source_commit` is the deployed identity. `packaging_commit` is
 evidence-only and cannot replace it. Environment values, CLI defaults, runtime
