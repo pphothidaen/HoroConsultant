@@ -727,24 +727,25 @@ class LayeredCodeReviewer:
             print("[LAYERED-REVIEW] All static checks passed cleanly (radon + bandit).")
             return 0, []
 
-        print(f"\n[LAYERED-REVIEW] Found {len(self.findings)} static issues (Capped display at {MAX_FINDINGS_CAP}):")
-        for idx, item in enumerate(self.findings[:MAX_FINDINGS_CAP], 1):
+        prioritized = cap_and_prioritize_findings(self.findings)
+        print(f"\n[LAYERED-REVIEW] Found {len(self.findings)} static issues (Prioritized display: {len(prioritized)}, cap={MAX_FINDINGS_CAP}):")
+        for idx, item in enumerate(prioritized, 1):
             print(f"  {idx}. [{item['tool'].upper()}] {item['file']}:{item['line']} - {item['severity']}: {item['message']}")
 
-        if len(self.findings) > MAX_FINDINGS_CAP:
-            print(f"  ... and {len(self.findings) - MAX_FINDINGS_CAP} additional findings suppressed.")
+        if len(self.findings) > len(prioritized):
+            print(f"  ... and {len(self.findings) - len(prioritized)} additional findings suppressed.")
 
         if self.mode == "enforce":
-            has_blocking = any(f["severity"] in ["HIGH", "ERROR", "MEDIUM"] for f in self.findings)
+            has_blocking = any(f["severity"] in ["CRITICAL", "SECURITY_HIGH", "HIGH", "ERROR", "MEDIUM"] for f in prioritized)
             if has_blocking:
                 print("\n[LAYERED-REVIEW BLOCKED] Hard errors found in enforce mode.")
-                return 1, self.findings[:MAX_FINDINGS_CAP]
+                return 1, prioritized
 
         if self.mode == "observation":
             print(f"\nWARNING: Layered review found {len(self.findings)} issue(s); observation mode allows (exit 0).")
 
         print(f"\n[LAYERED-REVIEW NOTICE] Mode is '{self.mode}'. Non-blocking exit 0.")
-        return 0, self.findings[:MAX_FINDINGS_CAP]
+        return 0, prioritized
 
 
 def run_layered_review(
