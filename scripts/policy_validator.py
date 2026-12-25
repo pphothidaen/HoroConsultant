@@ -413,11 +413,22 @@ class E3LengthCheck(StrictModel):
     apply_to: List[Literal["rollback_plan", "rationale"]] = Field(min_length=2)
 
 
+class GatePassArtifactSpec(StrictModel):
+    verification_mode_required: bool = True
+    evidence_refs_required: bool = True
+
+
 class E3Requirements(StrictModel):
     rationale: MinLengthFieldSpec
     rollback_plan: MinLengthFieldSpec
     mitigations_required: Literal[True]
     mitigations_min_items: int = Field(ge=1)
+    constraints_min_categories: int = Field(default=2, ge=1)
+    criteria_min_weight_markers: int = Field(default=2, ge=1)
+    risks_min_items: int = Field(default=3, ge=1)
+    red_team_probe_required: bool = True
+    red_team_probe_indicators: List[str] = Field(default_factory=list)
+    gate_pass_artifact: GatePassArtifactSpec = Field(default_factory=GatePassArtifactSpec)
     length_check: E3LengthCheck
     require_class_level_validation_before_commit: Literal[True]
 
