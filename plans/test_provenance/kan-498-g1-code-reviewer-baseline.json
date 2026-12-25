@@ -1,0 +1,33 @@
+{
+  "schema_version": "test-provenance-v1",
+  "ticket_id": "TICKET-KAN-498",
+  "sequence": 1,
+  "provenance_status": "VERIFIED",
+  "baseline_parent": "223b6b16b9cb09f7f61fe5d58d071a6f775c8d75",
+  "test_files": [
+    {
+      "path": "tests/test_kan498_code_reviewer_priority_override.py",
+      "sha256": "22f7aadd790dbb6480192e757875f34bdb4c1742830ee6e76c2d1af18871d1c1"
+    }
+  ],
+  "red_tests": [
+    {
+      "command": [
+        "pytest",
+        "-v",
+        "tests/test_kan498_code_reviewer_priority_override.py"
+      ],
+      "expected_exit": 1,
+      "failure_fingerprint": "LayeredCodeReviewer.evaluate() sliced self.findings[:MAX_FINDINGS_CAP] directly, dropping CRITICAL/SECURITY_HIGH findings"
+    }
+  ],
+  "allowed_source_paths": [
+    "project/core/code_reviewer.py",
+    "tests/test_kan498_code_reviewer_priority_override.py"
+  ],
+  "test_owner_role": "qa_tester",
+  "reviewer_role": "code_reviewer",
+  "supersedes": null,
+  "correction_reason": null,
+  "rationale": "Test-first provenance baseline for KAN-498 G1 priority override wiring in LayeredCodeReviewer.evaluate()."
+}
